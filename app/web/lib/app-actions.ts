@@ -4,6 +4,7 @@ import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 
 import {
+  ApiError,
   apiRequest,
   API_URL,
   getMe,
@@ -242,7 +243,7 @@ export async function markAllNotificationsReadAction() {
   return { ok: true }
 }
 
-type ItemPayload = {
+export type ItemPayload = {
   name: string
   description: string
   subcategory: string
@@ -253,7 +254,7 @@ type ItemPayload = {
   image_urls?: string[]
 }
 
-type ItemUpdatePayload = Partial<ItemPayload> & { is_active?: boolean }
+export type ItemUpdatePayload = Partial<ItemPayload> & { is_active?: boolean }
 
 export async function createItemAction(data: ItemPayload) {
   try {
@@ -269,6 +270,7 @@ export async function createItemAction(data: ItemPayload) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Não foi possível criar o item.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
     }
   }
 }
@@ -288,6 +290,7 @@ export async function updateItemAction(id: string, data: ItemUpdatePayload) {
     return {
       ok: false,
       error: error instanceof Error ? error.message : "Não foi possível atualizar o item.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
     }
   }
 }

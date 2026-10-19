@@ -225,6 +225,23 @@ function collectErrorMessages(detail: unknown, path?: string): string[] {
   return []
 }
 
+// Erro da API com as mensagens por campo, para os formulários mostrarem
+// cada uma sob o campo certo.
+export class ApiError extends Error {
+  fields: Record<string, string>
+
+  constructor(message: string, detail: unknown) {
+    super(message)
+    this.fields = {}
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      for (const [key, value] of Object.entries(detail as Record<string, unknown>)) {
+        const [first] = collectErrorMessages(value)
+        if (first) this.fields[key] = first
+      }
+    }
+  }
+}
+
 function normalizeErrorMessage(detail: unknown) {
   const [firstMessage] = collectErrorMessages(detail)
   return firstMessage ?? "Não foi possível concluir a requisição."
@@ -267,7 +284,7 @@ export async function apiRequest<T>(
     } catch {
       detail = null
     }
-    throw new Error(normalizeErrorMessage(detail))
+    throw new ApiError(normalizeErrorMessage(detail), detail)
   }
 
   if (res.status === 204) {
