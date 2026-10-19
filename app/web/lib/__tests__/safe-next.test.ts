@@ -15,6 +15,8 @@ describe("safeNext", () => {
     "https://evil.com/x",
     "javascript:alert(1)",
     "/\t/evil.com",
+    "/.//evil.com",
+    "/..//evil.com",
   ])("recusa %s", (value) => {
     expect(safeNext(value, ORIGIN)).toBe("/")
   })
