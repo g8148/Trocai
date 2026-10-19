@@ -69,7 +69,7 @@ export function ConversationList({
                   <span className="flex min-w-0 flex-1 flex-col gap-0.5">
                     <span className="flex items-baseline justify-between gap-2">
                       <span className="truncate text-base font-bold text-ink">
-                        {other?.first_name || other?.username}
+                        {other?.first_name || "Vizinho"}
                       </span>
                       <span className="shrink-0 text-xs text-ink-3">
                         {formatRelative(

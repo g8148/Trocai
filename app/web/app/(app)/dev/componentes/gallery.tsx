@@ -34,10 +34,9 @@ function loan(overrides: Partial<LoanEntry>): LoanEntry {
     item_name: "Furadeira de impacto Bosch 700 W",
     item_cover: null,
     item_owner_id: "u-marina",
-    borrower: { id: "u-ana", username: "ana", first_name: "Ana", avatar: null },
+    borrower: { id: "u-ana", first_name: "Ana", avatar: null },
     lender: {
       id: "u-marina",
-      username: "marina",
       first_name: "Marina",
       avatar: null,
     },
@@ -139,7 +138,6 @@ function notification(index: number, read: boolean): NotificationEntry {
 
 const OWNER = {
   id: "u-marina",
-  username: "marina",
   first_name: "Marina",
   last_initial: "S",
   city: "Joaçaba",

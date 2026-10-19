@@ -14,7 +14,7 @@ class OwnerSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "last_initial", "avatar", "city"]
+        fields = ["id", "first_name", "last_initial", "avatar", "city"]
 
     def get_last_initial(self, obj) -> str:
         return (obj.last_name or "").strip()[:1].upper()

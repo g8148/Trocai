@@ -2,7 +2,8 @@
 // caracteres de controle são recusados porque o navegador trata "/\x" como "//x";
 // a saída é conferida de novo porque "/.//x" normaliza para "//x".
 export function safeNext(next: string | null | undefined, origin: string) {
-  if (!next || !next.startsWith("/") || /[\\\u0000-\u001f]/.test(next)) return "/"
+  if (!next || !next.startsWith("/") || /[\\\u0000-\u001f]/.test(next))
+    return "/"
   try {
     const url = new URL(next, origin)
     const path = `${url.pathname}${url.search}${url.hash}`

@@ -87,7 +87,7 @@ export default async function ItemPage({
   const available = item.availability === "available"
   const canRequest =
     available || (item.allow_reservation && item.availability !== "unavailable")
-  const ownerName = item.owner.first_name || item.owner.username
+  const ownerName = item.owner.first_name || "o vizinho"
 
   return (
     <div className="pb-8 lg:pt-6">

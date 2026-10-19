@@ -213,7 +213,7 @@ export function LoanDetail({
           />
         </header>
         <div className="px-3 pt-3">{nextStep}</div>
-        {chat}
+        {desktop ? null : chat}
       </div>
 
       {/* Desktop: conversa no meio e a troca à direita. */}
@@ -233,7 +233,9 @@ export function LoanDetail({
               </span>
             </div>
           </header>
-          <div className="flex min-h-0 flex-1 flex-col bg-muted-2">{chat}</div>
+          <div className="flex min-h-0 flex-1 flex-col bg-muted-2">
+            {desktop ? chat : null}
+          </div>
         </section>
         <aside className="col-span-4 flex min-h-0 flex-col gap-5 overflow-y-auto px-6 py-5">
           <Link

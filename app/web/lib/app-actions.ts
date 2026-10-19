@@ -7,10 +7,9 @@ import {
   ApiError,
   apiRequest,
   API_URL,
-  getMe,
   getMessages,
   getBadges,
-  getItems,
+  getItemsPage,
   getLoan,
   getNotifications,
   type AppUser,
@@ -216,14 +215,11 @@ export async function sendMessageAction(
   }
 }
 
+// Uma chamada só por volta do polling: quem está logado o cliente já sabe.
 export async function fetchThreadAction(
   conversationId: string
-): Promise<{ messages: MessageEntry[]; meId: string | null }> {
-  const [me, messages] = await Promise.all([
-    getMe(),
-    getMessages(conversationId),
-  ])
-  return { messages, meId: me?.id ?? null }
+): Promise<MessageEntry[]> {
+  return getMessages(conversationId)
 }
 
 export async function markNotificationReadAction(id: string) {
@@ -471,7 +467,7 @@ export async function changePasswordAction(data: {
 }
 
 export async function countItemsAction(query: ItemQuery): Promise<number> {
-  return (await getItems(query)).length
+  return (await getItemsPage(query, 1)).count
 }
 
 export async function confirmPasswordResetAction(data: {

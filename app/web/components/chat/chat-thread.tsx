@@ -57,7 +57,7 @@ export function ChatThread({
     const timer = window.setInterval(async () => {
       pollRef.current?.()
       try {
-        const { messages: fresh } = await fetchThreadAction(conversationId)
+        const fresh = await fetchThreadAction(conversationId)
         if (alive) merge(fresh)
       } catch {
         // Polling silencioso: mantém o último estado bom.
@@ -90,7 +90,7 @@ export function ChatThread({
       return
     }
     try {
-      const { messages: fresh } = await fetchThreadAction(conversationId)
+      const fresh = await fetchThreadAction(conversationId)
       merge(fresh)
     } catch {
       // O polling pega na próxima volta.

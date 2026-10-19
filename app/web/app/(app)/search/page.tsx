@@ -11,10 +11,12 @@ import {
 } from "@/components/search/search-params"
 import { EmptyState } from "@/components/trocai/empty-state"
 import { ItemCard } from "@/components/trocai/item-card"
-import { getCategories, getItems, getMe } from "@/lib/api"
+import { getCategories, getItemsPage, getMe } from "@/lib/api"
 import { AVAILABILITY_LABEL, CONDITION_LABEL } from "@/lib/labels"
 
 export const metadata = { title: "Buscar" }
+
+const SHOWN = 60
 
 export default async function SearchPage({
   searchParams,
@@ -31,7 +33,10 @@ export default async function SearchPage({
 
   const [me, categories] = await Promise.all([getMe(), getCategories()])
   const nearby = Boolean(me?.latitude && me?.longitude)
-  const items = await getItems(toQuery(q, filters, nearby))
+  const { results: items, count } = await getItemsPage(
+    toQuery(q, filters, nearby),
+    SHOWN
+  )
 
   const category = categories.find((entry) => entry.id === filters.category)
   const labels: Partial<Record<string, string>> = {
@@ -65,16 +70,24 @@ export default async function SearchPage({
           activeCount={activeCount}
         />
         <p className="text-base text-ink-2" aria-live="polite">
-          {items.length === 1 ? "1 item" : `${items.length} itens`}
+          {count === 1 ? "1 item" : `${count} itens`}
         </p>
       </div>
       <ActiveFilters q={q} filters={filters} labels={labels} />
       {items.length > 0 ? (
-        <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
-          {items.map((item) => (
-            <ItemCard key={item.id} item={item} />
-          ))}
-        </div>
+        <>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
+            {items.map((item) => (
+              <ItemCard key={item.id} item={item} />
+            ))}
+          </div>
+          {count > items.length ? (
+            <p className="text-center text-base text-ink-2">
+              Mostrando os {items.length} primeiros. Use a busca ou os filtros
+              para achar o resto.
+            </p>
+          ) : null}
+        </>
       ) : (
         <EmptyState
           icon={SearchX}

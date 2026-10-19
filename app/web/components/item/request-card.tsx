@@ -42,7 +42,7 @@ function ChatButton({
       pendingLabel="Abrindo conversa..."
     >
       <MessageCircle aria-hidden />
-      Conversar com {ownerName}
+      <span className="min-w-0 truncate">Conversar com {ownerName}</span>
     </Button>
   )
 }

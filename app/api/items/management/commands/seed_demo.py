@@ -12,7 +12,6 @@ from django.contrib.auth import get_user_model
 from django.core.management import call_command
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from django.db.models import Q
 from django.utils import timezone
 
 from chat.models import Conversation, Message
@@ -197,13 +196,19 @@ class Command(BaseCommand):
         return items
 
     def _reset(self, users):
+        # Só o que é inteiramente entre vizinhos de demonstração: trocas e
+        # conversas com pessoas reais ficam intactas mesmo com --force.
         ids = [user.id for user in users.values()]
-        loans = Loan.objects.filter(Q(borrower_id__in=ids) | Q(lender_id__in=ids))
+        loans = Loan.objects.filter(borrower_id__in=ids, lender_id__in=ids)
         Report.objects.filter(target_loan__in=loans).delete()
         Review.objects.filter(loan__in=loans).delete()
         loans.delete()
-        Conversation.objects.filter(participants__in=ids).distinct().delete()
-        Notification.objects.filter(recipient_id__in=ids).delete()
+        Conversation.objects.filter(participants__in=ids).exclude(
+            participants__in=User.objects.exclude(id__in=ids)
+        ).distinct().delete()
+        Notification.objects.filter(recipient_id__in=ids, related_object_type="loan").exclude(
+            related_object_id__in=Loan.objects.exclude(borrower_id__in=ids, lender_id__in=ids).values("id")
+        ).delete()
 
     def _loan(self, items, users, name, borrower, status, start, days, messages=(), **extra):
         now = timezone.now()

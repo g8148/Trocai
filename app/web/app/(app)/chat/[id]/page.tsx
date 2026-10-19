@@ -50,7 +50,7 @@ export default async function ConversationPage({
               href={`/users/${other.id}`}
               className="truncate text-lg font-bold text-ink hover:text-brand"
             >
-              {other.first_name || other.username}
+              {other.first_name || "Vizinho"}
             </Link>
           ) : null}
           {conversation.item_name ? (

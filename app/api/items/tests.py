@@ -69,7 +69,8 @@ class ItemTests(APITestCase):
         response = self.client.post(self.list_url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['name'], 'Serra Circular')
-        self.assertEqual(response.data['owner']['username'], 'owner')
+        # Dados públicos do dono: sem username (é o começo do e-mail).
+        self.assertNotIn('username', response.data['owner'])
 
     def test_create_item_unauthenticated_returns_401(self):
         data = {'name': 'Serra', 'description': 'Desc'}
@@ -512,3 +513,37 @@ class SeedDemoTests(APITestCase):
         with override_settings(DEBUG=False), self.assertRaises(CommandError):
             call_command('seed_demo', stdout=StringIO())
         self.assertEqual(User.objects.count(), 0)
+
+
+class SeedDemoSafetyTests(APITestCase):
+    def test_seed_demo_keeps_trades_with_real_users(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        with override_settings(DEBUG=True):
+            call_command('seed_demo', stdout=StringIO())
+            real = User.objects.create_user(username='real', email='real@x.com', password='senha123', cpf='321.000.000-99')
+            ana = User.objects.get(email='ana@demo.trocai')
+            item = Item.objects.filter(owner=ana).first()
+            loan = Loan.objects.create(
+                item=item, borrower=real, lender=ana, status='pending',
+                pickup_date='2026-11-01T10:00:00Z', expected_return_date='2026-11-03T10:00:00Z',
+            )
+            call_command('seed_demo', stdout=StringIO())
+
+        self.assertTrue(Loan.objects.filter(pk=loan.pk).exists())
+
+
+class ItemPageSizeTests(APITestCase):
+    def test_list_items_page_size_param_returns_more_than_default(self):
+        owner = User.objects.create_user(username='muitos', email='m@x.com', password='senha123', cpf='555.000.000-01')
+        for index in range(25):
+            Item.objects.create(owner=owner, name=f'Item {index}', description='x')
+        self.client.force_authenticate(user=owner)
+
+        response = self.client.get('/api/items/?owner=me&page_size=100')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['count'], 25)
+        self.assertEqual(len(response.data['results']), 25)

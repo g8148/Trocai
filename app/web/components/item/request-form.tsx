@@ -175,7 +175,7 @@ export function RequestForm({
         pendingLabel="Enviando pedido..."
       >
         <Send aria-hidden />
-        Enviar pedido para {ownerName}
+        <span className="min-w-0 truncate">Enviar pedido para {ownerName}</span>
       </Button>
       <p className="flex gap-2 text-sm text-ink-2">
         <Info className="mt-0.5 size-4 shrink-0" aria-hidden />

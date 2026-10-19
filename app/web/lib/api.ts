@@ -57,7 +57,6 @@ export interface CategoryGroup {
 
 export interface ItemOwner {
   id: string
-  username: string
   first_name: string
   last_initial: string
   avatar: string | null
@@ -110,7 +109,6 @@ export interface NotificationEntry {
 
 export interface ChatParticipant {
   id: string
-  username: string
   first_name: string
   avatar: string | null
 }
@@ -326,21 +324,25 @@ export type ItemQuery = {
   within?: boolean
 }
 
-export async function getItems(query: ItemQuery = {}) {
-  const params = new URLSearchParams()
+// Lista paginada com o total, para contadores ("57 itens").
+export async function getItemsPage(query: ItemQuery = {}, pageSize = 20) {
+  const params = new URLSearchParams({ page_size: String(pageSize) })
   for (const [key, value] of Object.entries(query)) {
     if (value === undefined || value === "" || value === false) continue
     params.set(key, value === true ? "1" : String(value))
   }
 
-  const qs = params.toString()
-  const path = `/api/items/${qs ? `?${qs}` : ""}`
   const response = await safeRequest<ApiListResponse<ItemSummary>>(
-    () => apiRequest<ApiListResponse<ItemSummary>>(path),
+    () => apiRequest<ApiListResponse<ItemSummary>>(`/api/items/?${params}`),
     { count: 0, next: null, previous: null, results: [] }
   )
 
-  return response.results
+  return { results: response.results, count: response.count }
+}
+
+// Até 100 itens (o máximo da API): listas mostradas inteiras, como "Meus itens".
+export async function getItems(query: ItemQuery = {}) {
+  return (await getItemsPage(query, 100)).results
 }
 
 export async function getItem(id: string) {
@@ -371,7 +373,10 @@ export async function getCategories(type?: "tool" | "service") {
 
 export async function getNotifications() {
   const response = await safeRequest<ApiListResponse<NotificationEntry>>(
-    () => apiRequest<ApiListResponse<NotificationEntry>>("/api/notifications/"),
+    () =>
+      apiRequest<ApiListResponse<NotificationEntry>>(
+        "/api/notifications/?page_size=100"
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
@@ -379,7 +384,10 @@ export async function getNotifications() {
 
 export async function getConversations() {
   const response = await safeRequest<ApiListResponse<ConversationEntry>>(
-    () => apiRequest<ApiListResponse<ConversationEntry>>("/api/chat/"),
+    () =>
+      apiRequest<ApiListResponse<ConversationEntry>>(
+        "/api/chat/?page_size=100"
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
@@ -392,20 +400,17 @@ export async function getConversation(id: string) {
   )
 }
 
+// A conversa vem inteira (sem paginação), em ordem de envio.
 export async function getMessages(conversationId: string) {
-  const response = await safeRequest<ApiListResponse<MessageEntry>>(
-    () =>
-      apiRequest<ApiListResponse<MessageEntry>>(
-        `/api/chat/${conversationId}/messages/`
-      ),
-    { count: 0, next: null, previous: null, results: [] }
+  return safeRequest<MessageEntry[]>(
+    () => apiRequest<MessageEntry[]>(`/api/chat/${conversationId}/messages/`),
+    []
   )
-  return response.results
 }
 
 export async function getLoans() {
   const response = await safeRequest<ApiListResponse<LoanEntry>>(
-    () => apiRequest<ApiListResponse<LoanEntry>>("/api/loans/"),
+    () => apiRequest<ApiListResponse<LoanEntry>>("/api/loans/?page_size=100"),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results

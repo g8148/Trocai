@@ -11,7 +11,6 @@ export default async function NewItemPage() {
       categories={categories}
       owner={{
         id: me?.id ?? "eu",
-        username: me?.username ?? "",
         first_name: me?.first_name ?? "Você",
         last_initial: (me?.last_name ?? "").charAt(0),
         avatar: me?.avatar ?? null,

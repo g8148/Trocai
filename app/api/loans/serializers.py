@@ -9,9 +9,10 @@ User = get_user_model()
 
 
 class ParticipantSerializer(serializers.ModelSerializer):
+    # Sem username: ele é o começo do e-mail de quem se cadastrou.
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "avatar"]
+        fields = ["id", "first_name", "avatar"]
 
 
 class LoanSerializer(serializers.ModelSerializer):

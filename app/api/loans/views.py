@@ -39,6 +39,24 @@ OPEN_STATUSES = [
 ]
 
 
+IN_USE_STATUSES = [
+    Loan.StatusChoices.APPROVED,
+    Loan.StatusChoices.IN_PROGRESS,
+    Loan.StatusChoices.OVERDUE,
+    Loan.StatusChoices.DISPUTED,
+]
+
+
+def _close_request_notifications(loan):
+    # O pedido foi respondido ou cancelado: o aviso não pede mais ação.
+    Notification.objects.filter(
+        type=Notification.TypeChoices.LOAN_REQUEST,
+        related_object_type="loan",
+        related_object_id=loan.id,
+        is_read=False,
+    ).update(is_read=True)
+
+
 def _release_item(item):
     """Disponibilidade do item depois que um empréstimo dele foi encerrado.
 
@@ -112,12 +130,15 @@ class LoanListCreateView(generics.ListCreateAPIView):
 
         pickup = serializer.validated_data["pickup_date"]
         expected = serializer.validated_data["expected_return_date"]
-        overlaps = item.loans.filter(
-            status__in=OPEN_STATUSES,
-            is_deleted=False,
-            pickup_date__lt=expected,
-            expected_return_date__gt=pickup,
-        ).exists()
+        # Empréstimo em uso e já vencido continua ocupando o item até voltar.
+        overlaps = (
+            item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False, pickup_date__lt=expected)
+            .filter(
+                Q(expected_return_date__gt=pickup)
+                | Q(status__in=IN_USE_STATUSES, expected_return_date__lte=timezone.now())
+            )
+            .exists()
+        )
         if overlaps:
             raise ValidationError("Este item já está reservado nessas datas.")
 
@@ -165,6 +186,7 @@ class LoanApproveView(APIView):
         check(loan, request.user, "approve")
 
         loan.status = Loan.StatusChoices.APPROVED
+        _close_request_notifications(loan)
         loan.item.availability = Item.AvailabilityChoices.BORROWED
         loan.item.save()
         loan.save()
@@ -222,6 +244,7 @@ class LoanRejectView(APIView):
 
         loan.status = Loan.StatusChoices.REJECTED
         loan.save()
+        _close_request_notifications(loan)
         _release_item(loan.item)
 
         _notify(
@@ -249,11 +272,12 @@ class LoanCancelView(APIView):
 
         loan.status = Loan.StatusChoices.CANCELLED
         loan.save()
+        _close_request_notifications(loan)
         _release_item(loan.item)
 
         _notify(
             recipient=loan.lender,
-            notification_type=Notification.TypeChoices.LOAN_REQUEST,
+            notification_type=Notification.TypeChoices.SYSTEM,
             title="Solicitação cancelada",
             message=f"{loan.borrower.first_name or loan.borrower.username} cancelou o pedido de empréstimo de {loan.item.name}.",
             loan=loan,

@@ -43,6 +43,9 @@ class ConversationDetailView(generics.RetrieveAPIView):
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
+    # Mensagens em ordem crescente: paginada, a lista parava nas 20 primeiras
+    # e o polling nunca via as novas.
+    pagination_class = None
 
     def get_queryset(self):
         conversation = generics.get_object_or_404(

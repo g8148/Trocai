@@ -33,11 +33,15 @@ const runtimeCaching = [
     handler: new NetworkOnly(),
   },
   {
-    matcher: ({ url }: { url: URL }) => url.pathname.startsWith("/_next/static/"),
+    matcher: ({ url }: { url: URL }) =>
+      url.pathname.startsWith("/_next/static/"),
     handler: new CacheFirst({
       cacheName: STATIC_CACHE,
       plugins: [
-        new ExpirationPlugin({ maxEntries: 128, maxAgeSeconds: 60 * 60 * 24 * 30 }),
+        new ExpirationPlugin({
+          maxEntries: 128,
+          maxAgeSeconds: 60 * 60 * 24 * 30,
+        }),
       ],
     }),
   },
@@ -47,7 +51,10 @@ const runtimeCaching = [
       cacheName: MEDIA_CACHE,
       plugins: [
         new CacheableResponsePlugin({ statuses: [200] }),
-        new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 }),
+        new ExpirationPlugin({
+          maxEntries: 80,
+          maxAgeSeconds: 60 * 60 * 24 * 7,
+        }),
       ],
     }),
   },
@@ -75,13 +82,18 @@ const serwist = new Serwist({
 // Remove caches de versões anteriores (inclusive o antigo trocai-pages-v1).
 self.addEventListener("activate", (event) => {
   event.waitUntil(
-    caches.keys().then((names) =>
-      Promise.all(
-        names
-          .filter((name) => !KEPT_CACHES.includes(name) && !name.startsWith("serwist-"))
-          .map((name) => caches.delete(name)),
-      ),
-    ),
+    caches
+      .keys()
+      .then((names) =>
+        Promise.all(
+          names
+            .filter(
+              (name) =>
+                !KEPT_CACHES.includes(name) && !name.startsWith("serwist-")
+            )
+            .map((name) => caches.delete(name))
+        )
+      )
   )
 })
 

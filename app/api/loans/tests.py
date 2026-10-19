@@ -85,8 +85,9 @@ class LoanTests(LoanTestBase):
         response = self.client.post(self.list_url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['status'], 'pending')
-        self.assertEqual(response.data['borrower']['username'], 'borrower')
-        self.assertEqual(response.data['lender']['username'], 'lender')
+        self.assertEqual(response.data['borrower']['id'], str(self.borrower.id))
+        self.assertEqual(response.data['lender']['id'], str(self.lender.id))
+        self.assertNotIn('username', response.data['lender'])
 
     def test_create_loan_missing_return_date_returns_400(self):
         self.client.force_authenticate(user=self.borrower)
@@ -582,3 +583,62 @@ class LoanReservationTests(LoanTestBase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['item_cover'], 'https://exemplo.com/capa.png')
         self.assertEqual(str(response.data['item_owner_id']), str(self.lender.id))
+
+
+class LoanReviewFixesTests(LoanTestBase):
+    """Correções da revisão final: datas com item ainda fora e avisos de pedido."""
+
+    def test_create_loan_while_overdue_loan_still_out_returns_400(self):
+        now = timezone.now()
+        Loan.objects.filter(pk=self.loan.pk).update(
+            status='overdue', pickup_date=now - timedelta(days=10), expected_return_date=now - timedelta(days=2)
+        )
+        Item.objects.filter(pk=self.item_available.pk).update(availability='borrowed')
+        self.client.force_authenticate(user=self.stranger)
+
+        response = self.client.post(self.list_url, {
+            'item': str(self.item_available.id),
+            'pickup_date': (now + timedelta(days=1)).isoformat(),
+            'expected_return_date': (now + timedelta(days=3)).isoformat(),
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def _request_notification(self):
+        return Notification.objects.create(
+            recipient=self.lender, type='loan_request', title='Nova solicitação', message='x',
+            related_object_type='loan', related_object_id=self.loan.id,
+        )
+
+    def test_approve_marks_request_notification_read_returns_200(self):
+        notification = self._request_notification()
+        self.client.force_authenticate(user=self.lender)
+
+        response = self.client.post(self.approve_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_read)
+
+    def test_reject_marks_request_notification_read_returns_200(self):
+        notification = self._request_notification()
+        self.client.force_authenticate(user=self.lender)
+
+        self.client.post(self.reject_url)
+
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_read)
+
+    def test_cancel_marks_request_read_and_notifies_without_request_type(self):
+        notification = self._request_notification()
+        self.client.force_authenticate(user=self.borrower)
+
+        response = self.client.post(self.cancel_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        notification.refresh_from_db()
+        self.assertTrue(notification.is_read)
+        # O aviso de cancelamento não pode parecer um pedido a responder.
+        self.assertFalse(
+            Notification.objects.filter(recipient=self.lender, type='loan_request', is_read=False).exists()
+        )
