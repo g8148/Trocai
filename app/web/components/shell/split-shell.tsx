@@ -6,7 +6,7 @@ import { cn } from "@/lib/utils"
 
 // Desktop: lista e conteúdo lado a lado. Celular: a lista sem troca aberta,
 // só a troca quando há uma.
-export function LoansShell({
+export function SplitShell({
   list,
   children,
 }: {

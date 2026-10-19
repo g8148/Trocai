@@ -1,5 +1,5 @@
 import { LoanList } from "@/components/loan/loan-list"
-import { LoansShell } from "@/components/loan/loans-shell"
+import { SplitShell } from "@/components/shell/split-shell"
 import { getLoans } from "@/lib/api"
 
 export const metadata = { title: "Minhas trocas" }
@@ -10,5 +10,5 @@ export default async function LoansLayout({
   children: React.ReactNode
 }) {
   const loans = await getLoans()
-  return <LoansShell list={<LoanList loans={loans} />}>{children}</LoansShell>
+  return <SplitShell list={<LoanList loans={loans} />}>{children}</SplitShell>
 }

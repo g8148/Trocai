@@ -1,33 +1,37 @@
-import { getConversations, getMe } from "@/lib/api"
-import { ChatShell, type ChatListItem } from "@/components/chat-shell"
+import { ConversationList } from "@/components/chat/conversation-list"
+import { SplitShell } from "@/components/shell/split-shell"
+import { getConversations, getLoans, getMe } from "@/lib/api"
 
-const MOCK_CONVERSATIONS: ChatListItem[] = [
-  { id: "mock-joao", name: "João", avatar: null, preview: "Ah, ótimo! Esclareceu minhas dúvidas." },
-  { id: "mock-miguel", name: "Miguel", avatar: null, preview: "Aguardo retorno!" },
-  { id: "mock-alice", name: "Alice", avatar: null, preview: "Obrigada, acredito que vá servir para o meu projeto!" },
-  { id: "mock-jose", name: "José", avatar: null, preview: "Estamos combinados!" },
-]
+export const metadata = { title: "Conversas" }
 
 export default async function ChatLayout({
   children,
 }: {
   children: React.ReactNode
 }) {
-  const [conversations, me] = await Promise.all([getConversations(), getMe()])
-
-  const list: ChatListItem[] = conversations.length
-    ? conversations.map((conversation) => {
-        const other =
-          conversation.participants.find((p) => p.id !== me?.id) ??
-          conversation.participants[0]
-        return {
-          id: conversation.id,
-          name: other?.first_name || other?.username || "Usuário",
-          avatar: other?.avatar ?? null,
-          preview: conversation.last_message?.content || "Conversa iniciada",
-        }
-      })
-    : MOCK_CONVERSATIONS
-
-  return <ChatShell list={list}>{children}</ChatShell>
+  const [conversations, me, loans] = await Promise.all([
+    getConversations(),
+    getMe(),
+    getLoans(),
+  ])
+  // O backend não diz a troca de cada conversa: casa pela conversa da troca
+  // mais recente, que é a que a tela da troca mostra.
+  const loanByConversation: Record<string, string> = {}
+  for (const loan of loans) {
+    if (loan.conversation && !loanByConversation[loan.conversation])
+      loanByConversation[loan.conversation] = loan.id
+  }
+  return (
+    <SplitShell
+      list={
+        <ConversationList
+          conversations={conversations}
+          meId={me?.id ?? null}
+          loanByConversation={loanByConversation}
+        />
+      }
+    >
+      {children}
+    </SplitShell>
+  )
 }
