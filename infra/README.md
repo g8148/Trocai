@@ -113,7 +113,28 @@ ALLOWED_HOSTS=api-trocai.<dominio>,localhost
 CORS_ALLOWED_ORIGINS=https://trocai.<dominio>
 FRONTEND_URL=https://trocai.<dominio>
 DB_PASSWORD=<a senha definida no passo 2>
+TROCAI_PROXY_TOKEN=<gere um valor aleatório, o mesmo do front>
 ```
+
+O front precisa do mesmo `TROCAI_PROXY_TOKEN`, em
+`/opt/Trocai/app/web/.env.production.local` (ignorado pelo git; o `next start`
+lê esse arquivo):
+
+```
+TROCAI_PROXY_TOKEN=<o mesmo valor do .env da API>
+```
+
+Para gerar: `python3 -c "import secrets; print(secrets.token_urlsafe(32))"`.
+Com ele, o Next repassa à API o IP de quem acessa (o `CF-Connecting-IP` do
+Cloudflare) e o limite de requisições anônimas (30/min: login, cadastro, nova
+senha) vale por visitante. Sem ele, todo mundo chega à API com o IP do próprio
+servidor e divide um único limite.
+
+O `CF-Connecting-IP` só é confiável porque o Next escuta apenas em
+`127.0.0.1:3002` (ver `infra/systemd/trocai-web.service`) e o único caminho até
+ele é o Cloudflare Tunnel. Quem já tinha o serviço instalado precisa copiar a
+unit de novo (passo 5) e trocar `localhost` por `127.0.0.1` no `service:` do
+`/etc/cloudflared/config.yml`, porque `localhost` pode resolver para `::1`.
 
 ### 5. Instalar os serviços do systemd
 

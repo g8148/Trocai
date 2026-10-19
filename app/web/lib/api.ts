@@ -1,8 +1,14 @@
 import "server-only"
 
-import { getAccessToken, getCurrentUser, type AuthUser } from "./auth"
+import { cache } from "react"
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+import { getAccessToken, getCurrentUser, type AuthUser } from "./auth"
+import type { BookedRange } from "./booked"
+import { nullOn404 } from "./null-on-404"
+import { proxyHeaders } from "./proxy-headers"
+
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
 export interface AppUser extends AuthUser {
   cpf: string
@@ -20,6 +26,18 @@ export interface AppUser extends AuthUser {
   email_verified: boolean
   phone_verified: boolean
   average_rating: number | null
+}
+
+// Só o que o cabeçalho precisa mostrar: o layout serializa estas props no
+// HTML de toda página, então nada além disso pode ir junto.
+export type HeaderUser = Pick<
+  AppUser,
+  "id" | "first_name" | "avatar" | "status"
+>
+
+export interface Badges {
+  notifications_unread: number
+  loans_action_needed: number
 }
 
 export interface ApiListResponse<T> {
@@ -44,9 +62,10 @@ export interface CategoryGroup {
 
 export interface ItemOwner {
   id: string
-  username: string
   first_name: string
+  last_initial: string
   avatar: string | null
+  city: string
 }
 
 export interface ItemImage {
@@ -70,10 +89,15 @@ export interface ItemSummary {
   availability: string
   allow_reservation: boolean
   is_active: boolean
+  // Só no detalhe: períodos ocupados, para o calendário do pedido.
+  booked_ranges?: BookedRange[]
   times_borrowed: number
   cover_image: string | null
   average_rating: number | null
   review_count: number
+  // Só vêm preenchidos na listagem com nearby; nos demais casos são null.
+  distance_km: number | null
+  within_radius: boolean | null
   images: ItemImage[]
   created_at: string
   updated_at: string
@@ -92,7 +116,6 @@ export interface NotificationEntry {
 
 export interface ChatParticipant {
   id: string
-  username: string
   first_name: string
   avatar: string | null
 }
@@ -116,12 +139,20 @@ export interface ConversationEntry {
   updated_at: string
 }
 
+export type LoanAction =
+  "approve" | "reject" | "pickup" | "return" | "review" | "cancel" | "dispute"
+
 export interface LoanEntry {
   id: string
   item: string
   item_name: string | null
+  item_cover: string | null
+  item_owner_id: string
   borrower: ChatParticipant
   lender: ChatParticipant
+  conversation: string | null
+  available_actions: LoanAction[]
+  my_role: "lender" | "borrower"
   status: string
   pickup_date: string
   expected_return_date: string | null
@@ -197,6 +228,27 @@ function collectErrorMessages(detail: unknown, path?: string): string[] {
   return []
 }
 
+// Erro da API com as mensagens por campo, para os formulários mostrarem
+// cada uma sob o campo certo.
+export class ApiError extends Error {
+  fields: Record<string, string>
+  status: number
+
+  constructor(message: string, detail: unknown, status = 0) {
+    super(message)
+    this.status = status
+    this.fields = {}
+    if (detail && typeof detail === "object" && !Array.isArray(detail)) {
+      for (const [key, value] of Object.entries(
+        detail as Record<string, unknown>
+      )) {
+        const [first] = collectErrorMessages(value)
+        if (first) this.fields[key] = first
+      }
+    }
+  }
+}
+
 function normalizeErrorMessage(detail: unknown) {
   const [firstMessage] = collectErrorMessages(detail)
   return firstMessage ?? "Não foi possível concluir a requisição."
@@ -211,6 +263,10 @@ export async function apiRequest<T>(
 
   if (!(body instanceof FormData)) {
     headers.set("Content-Type", "application/json")
+  }
+
+  for (const [name, value] of Object.entries(await proxyHeaders())) {
+    headers.set(name, value)
   }
 
   if (auth) {
@@ -239,7 +295,7 @@ export async function apiRequest<T>(
     } catch {
       detail = null
     }
-    throw new Error(normalizeErrorMessage(detail))
+    throw new ApiError(normalizeErrorMessage(detail), detail, res.status)
   }
 
   if (res.status === 204) {
@@ -249,7 +305,7 @@ export async function apiRequest<T>(
   // Algumas respostas 200 vêm sem corpo (ex.: transições de empréstimo).
   // Ler como texto e só parsear se houver conteúdo evita "Unexpected end of JSON input".
   const text = await res.text()
-  return (text ? (JSON.parse(text) as T) : (null as T))
+  return text ? (JSON.parse(text) as T) : (null as T)
 }
 
 async function safeRequest<T>(request: () => Promise<T>, fallback: T) {
@@ -260,52 +316,85 @@ async function safeRequest<T>(request: () => Promise<T>, fallback: T) {
   }
 }
 
-export async function getMe() {
+export const getMe = cache(async () => {
   const fallback = await getCurrentUser()
   return safeRequest<AppUser | null>(
     () => apiRequest<AppUser>("/api/accounts/me/"),
     (fallback as AppUser | null) ?? null
   )
+})
+
+export type ItemQuery = {
+  search?: string
+  type?: "tool" | "service"
+  category?: string
+  subcategory?: string
+  owner?: string
+  condition?: string
+  availability?: string
+  segregation?: string
+  nearby?: boolean
+  within?: boolean
 }
 
-export async function getItems(
-  search?: string,
-  type?: "tool" | "service",
-  owner?: string,
-  condition?: string,
-  availability?: string,
-  segregation?: string,
-  nearby?: boolean,
-) {
-  const params = new URLSearchParams()
-  if (search) params.set("search", search)
-  if (type) params.set("type", type)
-  if (owner) params.set("owner", owner)
-  if (condition) params.set("condition", condition)
-  if (availability) params.set("availability", availability)
-  if (segregation) params.set("segregation", segregation)
-  if (nearby) params.set("nearby", "1")
+// Lista paginada com o total, para contadores ("57 itens").
+export async function getItemsPage(query: ItemQuery = {}, pageSize = 20) {
+  const params = new URLSearchParams({ page_size: String(pageSize) })
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === "" || value === false) continue
+    params.set(key, value === true ? "1" : String(value))
+  }
 
-  const query = params.toString()
-  const path = `/api/items/${query ? `?${query}` : ""}`
   const response = await safeRequest<ApiListResponse<ItemSummary>>(
-    () => apiRequest<ApiListResponse<ItemSummary>>(path),
+    () => apiRequest<ApiListResponse<ItemSummary>>(`/api/items/?${params}`),
     { count: 0, next: null, previous: null, results: [] }
   )
 
+  return { results: response.results, count: response.count }
+}
+
+// Até 100 itens (o máximo da API): listas mostradas inteiras, como "Meus itens".
+export async function getItems(query: ItemQuery = {}) {
+  return (await getItemsPage(query, 100)).results
+}
+
+export type RecommendationCode =
+  "because_borrowed" | "also_borrowed" | "similar_nearby" | "popular_nearby"
+
+export type RecommendedItem = ItemSummary & {
+  reason: { code: RecommendationCode; label: string }
+}
+
+export async function getRecommended() {
+  return safeRequest<{
+    mode: "personal" | "popular"
+    results: RecommendedItem[]
+  }>(() => apiRequest(`/api/items/recommended/`), {
+    mode: "popular",
+    results: [],
+  })
+}
+
+export async function getSimilarItems(id: string) {
+  const response = await safeRequest<{ results: RecommendedItem[] }>(
+    () => apiRequest(`/api/items/${encodeURIComponent(id)}/similar/`),
+    { results: [] }
+  )
   return response.results
 }
 
-export async function getItem(id: string) {
-  return safeRequest<ItemSummary | null>(
-    () => apiRequest<ItemSummary>(`/api/items/${id}/`),
-    null
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getItem = cache((id: string) =>
+  nullOn404(() =>
+    apiRequest<ItemSummary>(`/api/items/${encodeURIComponent(id)}/`)
   )
-}
+)
 
 export async function getCategories(type?: "tool" | "service") {
   const query = type ? `?type=${type}` : ""
-  const response = await safeRequest<ApiListResponse<CategoryGroup> | CategoryGroup[]>(
+  const response = await safeRequest<
+    ApiListResponse<CategoryGroup> | CategoryGroup[]
+  >(
     () =>
       apiRequest<ApiListResponse<CategoryGroup> | CategoryGroup[]>(
         `/api/items/categories/${query}`
@@ -322,7 +411,10 @@ export async function getCategories(type?: "tool" | "service") {
 
 export async function getNotifications() {
   const response = await safeRequest<ApiListResponse<NotificationEntry>>(
-    () => apiRequest<ApiListResponse<NotificationEntry>>("/api/notifications/"),
+    () =>
+      apiRequest<ApiListResponse<NotificationEntry>>(
+        "/api/notifications/?page_size=100"
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
@@ -330,30 +422,33 @@ export async function getNotifications() {
 
 export async function getConversations() {
   const response = await safeRequest<ApiListResponse<ConversationEntry>>(
-    () => apiRequest<ApiListResponse<ConversationEntry>>("/api/chat/"),
+    () =>
+      apiRequest<ApiListResponse<ConversationEntry>>(
+        "/api/chat/?page_size=100"
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
 }
 
-export async function getConversation(id: string) {
-  return safeRequest<ConversationEntry | null>(
-    () => apiRequest<ConversationEntry>(`/api/chat/${id}/`),
-    null
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getConversation = cache((id: string) =>
+  nullOn404(() =>
+    apiRequest<ConversationEntry>(`/api/chat/${encodeURIComponent(id)}/`)
   )
-}
+)
 
+// A conversa vem inteira (sem paginação), em ordem de envio.
 export async function getMessages(conversationId: string) {
-  const response = await safeRequest<ApiListResponse<MessageEntry>>(
-    () => apiRequest<ApiListResponse<MessageEntry>>(`/api/chat/${conversationId}/messages/`),
-    { count: 0, next: null, previous: null, results: [] }
+  return safeRequest<MessageEntry[]>(
+    () => apiRequest<MessageEntry[]>(`/api/chat/${conversationId}/messages/`),
+    []
   )
-  return response.results
 }
 
 export async function getLoans() {
   const response = await safeRequest<ApiListResponse<LoanEntry>>(
-    () => apiRequest<ApiListResponse<LoanEntry>>("/api/loans/"),
+    () => apiRequest<ApiListResponse<LoanEntry>>("/api/loans/?page_size=100"),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
@@ -370,8 +465,50 @@ export async function getReviews(params?: {
   if (params?.reviewer) query.set("reviewer", params.reviewer)
   const qs = query.toString()
   const response = await safeRequest<ApiListResponse<ReviewEntry>>(
-    () => apiRequest<ApiListResponse<ReviewEntry>>(`/api/reviews/${qs ? `?${qs}` : ""}`),
+    () =>
+      apiRequest<ApiListResponse<ReviewEntry>>(
+        `/api/reviews/${qs ? `?${qs}` : ""}`
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
 }
+
+export const getBadges = cache(async () => {
+  return safeRequest<Badges>(
+    () => apiRequest<Badges>("/api/accounts/me/badges/"),
+    {
+      notifications_unread: 0,
+      loans_action_needed: 0,
+    }
+  )
+})
+
+export interface PublicUser {
+  id: string
+  first_name: string
+  last_initial: string
+  avatar: string | null
+  city: string
+  state: string
+  date_joined: string
+  status: AppUser["status"]
+  lender_rating: number | null
+  lender_review_count: number
+  borrower_rating: number | null
+  borrower_review_count: number
+}
+
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getPublicUser = cache((id: string) =>
+  nullOn404(() =>
+    apiRequest<PublicUser>(`/api/accounts/${encodeURIComponent(id)}/`)
+  )
+)
+
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getLoan = cache((id: string) =>
+  nullOn404(() =>
+    apiRequest<LoanEntry>(`/api/loans/${encodeURIComponent(id)}/`)
+  )
+)

@@ -11,7 +11,10 @@ Group=ubuntu
 WorkingDirectory=/opt/Trocai/app/web
 Environment=PORT=3002
 Environment=NODE_ENV=production
-ExecStart=/usr/bin/node node_modules/.bin/next start --port 3002
+# Só no loopback: o Cloudflare Tunnel é a única porta de entrada. Exposto, o
+# Next aceitaria um CF-Connecting-IP forjado e repassaria à API como o IP do
+# visitante (ver core/throttling.py).
+ExecStart=/usr/bin/node node_modules/.bin/next start --hostname 127.0.0.1 --port 3002
 Restart=always
 RestartSec=5
 

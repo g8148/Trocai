@@ -36,13 +36,23 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 class ConversationDetailView(generics.RetrieveAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated, IsParticipant]
-    queryset = Conversation.objects.prefetch_related("participants", "messages").select_related("item")
+
+    def get_queryset(self):
+        # Quem não participa recebe 404, não 403: nem a existência vaza.
+        return (
+            Conversation.objects.filter(participants=self.request.user)
+            .prefetch_related("participants", "messages")
+            .select_related("item")
+        )
 
 
 @extend_schema(tags=["Chat"])
 class MessageListCreateView(generics.ListCreateAPIView):
     serializer_class = MessageSerializer
     permission_classes = [permissions.IsAuthenticated]
+    # Mensagens em ordem crescente: paginada, a lista parava nas 20 primeiras
+    # e o polling nunca via as novas.
+    pagination_class = None
 
     def get_queryset(self):
         conversation = generics.get_object_or_404(

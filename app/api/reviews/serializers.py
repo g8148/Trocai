@@ -11,7 +11,8 @@ User = get_user_model()
 class ReviewerSerializer(serializers.ModelSerializer):
     class Meta:
         model = User
-        fields = ['id', 'username', 'first_name', 'avatar']
+        # Sem username: ele é o começo do e-mail de quem se cadastrou.
+        fields = ['id', 'first_name', 'avatar']
 
 
 class ReviewSerializer(serializers.ModelSerializer):

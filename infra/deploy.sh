@@ -51,6 +51,8 @@ ls -t "$BACKUP_DIR"/*.sql.gz 2>/dev/null | tail -n +6 | xargs -r rm --
 
 log "Aplicando migrations..."
 cd "$API_DIR" && "$VENV/bin/python" manage.py migrate --noinput
+# Tabela do cache (limite de requisições compartilhado entre os workers).
+cd "$API_DIR" && "$VENV/bin/python" manage.py createcachetable
 
 # Sem --clear: apagar o STATIC_ROOT inteiro antes de recriar deixa uma janela
 # de alguns segundos servindo 404 nos arquivos estaticos.

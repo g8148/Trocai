@@ -1,30 +1,42 @@
-import math
+import logging
 import os
 import uuid
 
 from django.core.files.storage import default_storage
-from django.db.models import Avg, Count, Q
+from django.db import transaction
+from django.db.models import Case, IntegerField, Q, Value, When
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
-from rest_framework import generics, permissions, status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import generics, permissions, serializers, status
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
+from loans.views import IN_HAND_STATUSES, OPEN_STATUSES
+
 from .models import Category, Item
-from .serializers import CategorySerializer, ImageUploadSerializer, ItemSerializer
+from .ranking import (
+    annotate_item_rating,
+    proximity_for,
+    proximity_map,
+    rank_by_proximity,
+    score_items,
+)
+from .recommendations import recommended_for, similar_to
+from .serializers import (
+    CategorySerializer,
+    ImageUploadSerializer,
+    ItemSerializer,
+    RecommendedItemSerializer,
+)
 
+logger = logging.getLogger(__name__)
 
-def _haversine_km(lat1, lon1, lat2, lon2):
-    """Distância em km entre dois pontos (lat/lon em graus) pela fórmula de Haversine."""
-    r = 6371.0  # raio médio da Terra em km
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    d_phi = math.radians(lat2 - lat1)
-    d_lambda = math.radians(lon2 - lon1)
-    a = (
-        math.sin(d_phi / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
-    )
-    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+def _uuid_or_none(value):
+    try:
+        return uuid.UUID(str(value)) if value else None
+    except ValueError:
+        return None
 
 
 class IsOwnerOrReadOnly(BasePermission):
@@ -60,8 +72,11 @@ class ItemListCreateView(generics.ListCreateAPIView):
     ).prefetch_related("images")
 
     def get_queryset(self):
-        queryset = self.queryset.filter(is_active=True, is_deleted=False)
         p = self.request.query_params
+        queryset = self.queryset.filter(is_deleted=False)
+        # Itens pausados só aparecem para o próprio dono, em "Meus itens".
+        if not (p.get("owner") == "me" and self.request.user.is_authenticated):
+            queryset = queryset.filter(is_active=True)
 
         category_type = p.get("type")
         owner_id = p.get("owner")
@@ -72,6 +87,14 @@ class ItemListCreateView(generics.ListCreateAPIView):
 
         if category_type in {"tool", "service"}:
             queryset = queryset.filter(subcategory__category__type=category_type)
+
+        category_id = _uuid_or_none(p.get("category"))
+        if category_id:
+            queryset = queryset.filter(subcategory__category_id=category_id)
+
+        subcategory_id = _uuid_or_none(p.get("subcategory"))
+        if subcategory_id:
+            queryset = queryset.filter(subcategory_id=subcategory_id)
 
         if owner_id == "me" and self.request.user.is_authenticated:
             queryset = queryset.filter(owner=self.request.user)
@@ -95,6 +118,8 @@ class ItemListCreateView(generics.ListCreateAPIView):
                 | Q(subcategory__category__name__icontains=search)
             )
 
+        queryset = annotate_item_rating(queryset)
+
         user = self.request.user
         nearby = p.get("nearby") in {"1", "true"}
         user_has_location = (
@@ -104,87 +129,90 @@ class ItemListCreateView(generics.ListCreateAPIView):
         )
         if nearby and user_has_location and not owner_id:
             try:
-                queryset = self._filter_by_distance(queryset, user)
+                return self._order_by_proximity(queryset, user)
             except Exception:
-                pass  # qualquer falha de localização → mostra tudo
-
-        queryset = queryset.annotate(
-            avg_item_rating=Avg(
-                "loans__reviews__item_rating",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-            num_reviews=Count(
-                "loans__reviews",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-        )
+                logger.exception("Falha no ranking por proximidade; usando ordem padrão")
 
         return queryset.order_by("-created_at")
 
-    def _filter_by_distance(self, queryset, user):
-        u_lat = float(user.latitude)
-        u_lon = float(user.longitude)
-        radius = user.search_radius_km
-
-        lat_delta = radius / 111.32
-        lon_delta = radius / (111.32 * math.cos(math.radians(u_lat)))
-
-        # Donos sem coordenadas: distância desconhecida → inclui sempre.
-        unknown_ids = list(
-            queryset.filter(
-                Q(owner__latitude__isnull=True) | Q(owner__longitude__isnull=True)
-            ).values_list("id", flat=True)
+    def _order_by_proximity(self, queryset, user):
+        ordered_ids, self.proximity = rank_by_proximity(queryset, user)
+        # within=1: só o que está dentro do raio de busca.
+        if self.request.query_params.get("within") in {"1", "true"}:
+            ordered_ids = [i for i in ordered_ids if self.proximity[i]["within_radius"]]
+        if not ordered_ids:
+            return queryset.none()
+        position = Case(
+            *[When(id=item_id, then=Value(pos)) for pos, item_id in enumerate(ordered_ids)],
+            output_field=IntegerField(),
         )
+        return queryset.filter(id__in=ordered_ids).order_by(position)
 
-        # Donos geocodificados: caixa delimitadora + Haversine.
-        within_box = queryset.filter(
-            owner__latitude__isnull=False,
-            owner__longitude__isnull=False,
-            owner__latitude__range=(u_lat - lat_delta, u_lat + lat_delta),
-            owner__longitude__range=(u_lon - lon_delta, u_lon + lon_delta),
-        )
-
-        near_ids = [
-            item.id
-            for item in within_box.select_related("owner").only(
-                "id", "owner__latitude", "owner__longitude"
-            )
-            if _haversine_km(
-                u_lat, u_lon,
-                float(item.owner.latitude), float(item.owner.longitude),
-            ) <= radius
-        ]
-
-        all_ids = near_ids + unknown_ids
-        if not all_ids:
-            # Nenhum resultado após filtro (sem donos próximos e sem desconhecidos)
-            # → retorna tudo para não deixar a tela vazia por falha de dados.
-            return queryset
-        return queryset.filter(id__in=all_ids)
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["proximity"] = getattr(self, "proximity", {})
+        return context
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
+
+
+def _booked_ranges(item):
+    """Períodos ocupados por empréstimos em aberto, para o calendário do pedido.
+
+    Mesma regra do conflito de datas em loans.views: um item já retirado e
+    vencido segue ocupado até voltar, então fica sem fim (end=None). Períodos
+    que já passaram ficam de fora. Só datas: nada de quem pediu.
+    """
+    now = timezone.now()
+    field = serializers.DateTimeField()
+    ranges = []
+    for loan in item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False).order_by(
+        "pickup_date"
+    ):
+        overdue = loan.expected_return_date <= now
+        if overdue and loan.status not in IN_HAND_STATUSES:
+            continue
+        ranges.append(
+            {
+                "start": field.to_representation(loan.pickup_date),
+                "end": None if overdue else field.to_representation(loan.expected_return_date),
+            }
+        )
+    return ranges
 
 
 @extend_schema(tags=["Itens"])
 class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ItemSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
-    queryset = (
+    queryset = annotate_item_rating(
         Item.objects.select_related("owner", "subcategory", "subcategory__category")
         .prefetch_related("images")
-        .annotate(
-            avg_item_rating=Avg(
-                "loans__reviews__item_rating",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-            num_reviews=Count(
-                "loans__reviews",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-        )
-        .filter(is_active=True, is_deleted=False)
+        .filter(is_deleted=False)
     )
+
+    def get_queryset(self):
+        # O dono continua vendo (e reativando) o item pausado; os outros, 404.
+        return super().get_queryset().filter(
+            Q(is_active=True) | Q(owner=self.request.user)
+        )
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        info = proximity_for(instance, request.user)
+        context = self.get_serializer_context()
+        context["proximity"] = {instance.id: info} if info else {}
+        data = self.get_serializer_class()(instance, context=context).data
+        data["booked_ranges"] = _booked_ranges(instance)
+        return Response(data)
+
+    def update(self, request, *args, **kwargs):
+        # A validação de pausa consulta os empréstimos do item; o lock na linha
+        # do item serializa essa checagem com a criação de pedidos.
+        with transaction.atomic():
+            Item.objects.select_for_update().filter(pk=kwargs["pk"]).first()
+            return super().update(request, *args, **kwargs)
 
     def perform_destroy(self, instance):
         instance.is_active = False
@@ -210,3 +238,64 @@ class ItemImageUploadView(generics.GenericAPIView):
         path = default_storage.save(f"items/{request.user.id}/{filename}", file)
         url = request.build_absolute_uri(default_storage.url(path))
         return Response({"url": url}, status=status.HTTP_201_CREATED)
+
+
+def _serialize_recommendations(view, pairs):
+    """Serializa [(item_id, reason)] na ordem dada, com distância e motivo."""
+    ids = [item_id for item_id, _ in pairs]
+    items = annotate_item_rating(
+        Item.objects.select_related("owner", "subcategory", "subcategory__category")
+        .prefetch_related("images")
+        .filter(id__in=ids)
+    )
+    by_id = {item.id: item for item in items}
+    context = view.get_serializer_context()
+    context["reasons"] = dict(pairs)
+    context["proximity"] = proximity_map(score_items(items, view.request.user)) if ids else {}
+    return RecommendedItemSerializer(
+        [by_id[item_id] for item_id in ids], many=True, context=context
+    ).data
+
+
+@extend_schema(
+    tags=["Itens"],
+    responses=inline_serializer(
+        "RecommendedItemsResponse",
+        {
+            "mode": serializers.ChoiceField(choices=["personal", "popular"]),
+            "results": RecommendedItemSerializer(many=True),
+        },
+    ),
+)
+class RecommendedItemsView(generics.GenericAPIView):
+    """Início: "Recomendados para você" ou, sem histórico, "Populares perto de você"."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = RecommendedItemSerializer
+
+    def get(self, request):
+        mode, pairs = recommended_for(request.user)
+        return Response({"mode": mode, "results": _serialize_recommendations(self, pairs)})
+
+
+@extend_schema(
+    tags=["Itens"],
+    responses=inline_serializer(
+        "SimilarItemsResponse", {"results": RecommendedItemSerializer(many=True)}
+    ),
+)
+class SimilarItemsView(generics.GenericAPIView):
+    """Item: "Quem pegou isso também pegou" e "Parecidos perto de você"."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = RecommendedItemSerializer
+
+    def get(self, request, pk):
+        # Mesma visibilidade do detalhe: pausado só para o dono.
+        item = get_object_or_404(
+            Item.objects.select_related("subcategory").filter(is_deleted=False),
+            Q(is_active=True) | Q(owner=request.user),
+            pk=pk,
+        )
+        pairs = similar_to(item, request.user)
+        return Response({"results": _serialize_recommendations(self, pairs)})

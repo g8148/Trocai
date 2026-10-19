@@ -168,18 +168,32 @@ REST_FRAMEWORK = {
         "rest_framework.filters.SearchFilter",
         "rest_framework.filters.OrderingFilter",
     ),
-    "DEFAULT_PAGINATION_CLASS": "rest_framework.pagination.PageNumberPagination",
+    "DEFAULT_PAGINATION_CLASS": "core.pagination.DefaultPagination",
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "core.throttling.ProxiedAnonRateThrottle",
+        "core.throttling.ProxiedUserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "30/minute",
         "user": "120/minute",
     },
 }
+
+# Cache no próprio banco: os contadores do limite de requisições precisam ser
+# os mesmos para os 3 workers do gunicorn (o padrão, em memória, é por
+# processo). Criar a tabela: manage.py createcachetable (o deploy já roda).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
+# Token que o servidor do Next envia para a API acreditar no IP do visitante
+# (core.throttling). Vazio: o limite usa o IP da conexão, como antes.
+TROCAI_PROXY_TOKEN = config("TROCAI_PROXY_TOKEN", default="")
 
 # =============================================================================
 # SIMPLE JWT
@@ -203,11 +217,14 @@ SIMPLE_JWT = {
 
 REST_AUTH = {
     "USE_JWT": True,
+    # Trocar a senha pede a senha atual: sessão esquecida aberta não basta.
+    "OLD_PASSWORD_FIELD_ENABLED": True,
     "JWT_AUTH_HTTPONLY": False,  # False para o front conseguir acessar o token
     "JWT_AUTH_COOKIE": "trocai-auth",
     "JWT_AUTH_REFRESH_COOKIE": "trocai-refresh",
     "USER_DETAILS_SERIALIZER": "accounts.serializers.UserDetailSerializer",
     "REGISTER_SERIALIZER": "accounts.serializers.CustomRegisterSerializer",
+    "PASSWORD_RESET_SERIALIZER": "accounts.serializers.PasswordResetSerializer",
     "TOKEN_MODEL": None,
 }
 

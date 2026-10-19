@@ -1,4 +1,5 @@
-from drf_spectacular.utils import extend_schema
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import serializers
 from rest_framework import generics, permissions, status
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -30,3 +31,18 @@ class NotificationReadView(APIView):
             {"detail": "Notification marked as read"},
             status=status.HTTP_200_OK,
         )
+
+
+@extend_schema(
+    tags=["Notificacoes"],
+    request=None,
+    responses={200: inline_serializer("NotificationReadAll", {"updated": serializers.IntegerField()})},
+)
+class NotificationReadAllView(APIView):
+    permission_classes = [permissions.IsAuthenticated]
+
+    def post(self, request):
+        updated = Notification.objects.filter(
+            recipient=request.user, is_read=False, is_deleted=False
+        ).update(is_read=True)
+        return Response({"updated": updated}, status=status.HTTP_200_OK)

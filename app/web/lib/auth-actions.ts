@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import type { AuthUser } from "./auth"
+import { proxyHeaders } from "./proxy-headers"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 const API_OFFLINE_MESSAGE = `Não foi possível conectar a API em ${BASE_URL}. Inicie o backend para testar login e cadastro.`
@@ -19,7 +20,13 @@ type LoginResponse = {
 
 type FieldErrors = Record<string, string[] | string>
 
-async function setAuthCookies(access: string, refresh: string, user: AuthUser) {
+// Sem "Continuar conectado" a sessão some quando o navegador fecha.
+async function setAuthCookies(
+  access: string,
+  refresh: string,
+  user: AuthUser,
+  remember = true
+) {
   const store = await cookies()
 
   store.set("trocai_access", access, {
@@ -32,14 +39,14 @@ async function setAuthCookies(access: string, refresh: string, user: AuthUser) {
   store.set("trocai_refresh", refresh, {
     httpOnly: true,
     sameSite: "lax",
-    maxAge: REFRESH_MAX_AGE,
+    maxAge: remember ? REFRESH_MAX_AGE : undefined,
     path: "/",
   })
 
   store.set("trocai_user", JSON.stringify(user), {
     httpOnly: true,
     sameSite: "lax",
-    maxAge: REFRESH_MAX_AGE,
+    maxAge: remember ? REFRESH_MAX_AGE : undefined,
     path: "/",
   })
 }
@@ -74,6 +81,7 @@ function getAuthErrorMessage(body: Record<string, string[] | string> | null) {
 export async function loginAction(data: {
   login: string
   password: string
+  remember?: boolean
 }): Promise<{ error?: string }> {
   const login = typeof data.login === "string" ? data.login.trim() : ""
   const password = typeof data.password === "string" ? data.password : ""
@@ -88,7 +96,10 @@ export async function loginAction(data: {
   try {
     res = await fetch(`${BASE_URL}/api/auth/login/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await proxyHeaders()),
+      },
       body: JSON.stringify({
         ...(isEmailLogin ? { email: login } : { username: login }),
         password,
@@ -109,7 +120,12 @@ export async function loginAction(data: {
     return { error: "A API respondeu sem os dados esperados de autenticação." }
   }
 
-  await setAuthCookies(body.access, body.refresh, body.user)
+  await setAuthCookies(
+    body.access,
+    body.refresh,
+    body.user,
+    data.remember ?? true
+  )
   return {}
 }
 
@@ -132,7 +148,10 @@ export async function registerAction(data: {
   try {
     res = await fetch(`${BASE_URL}/api/auth/registration/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await proxyHeaders()),
+      },
       body: JSON.stringify(data),
     })
   } catch {
@@ -167,6 +186,7 @@ export async function logoutAction(): Promise<void> {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${access}`,
+        ...(await proxyHeaders()),
       },
       body: JSON.stringify({ refresh }),
     }).catch(() => {})

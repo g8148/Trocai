@@ -1,48 +1,179 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 
-@custom-variant dark (&:is(.dark *));
-
+/* Direção "Claro e direto": toda cor do app é um token daqui. */
 :root {
-  --radius: 0.625rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.28 0.03 255);
-  --primary-foreground: oklch(0.99 0.01 255);
-  --secondary: oklch(0.97 0.01 255);
-  --secondary-foreground: oklch(0.24 0.03 255);
-  --muted: oklch(0.975 0.003 255);
-  --muted-foreground: oklch(0.56 0.01 255);
-  --accent: oklch(0.97 0.005 255);
-  --accent-foreground: oklch(0.205 0.02 255);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.92 0.003 255);
-  --input: oklch(0.92 0.003 255);
-  --ring: oklch(0.7 0.01 255);
-  --chart-1: oklch(0.646 0.222 41.116);
-  --chart-2: oklch(0.6 0.118 184.704);
-  --chart-3: oklch(0.398 0.07 227.392);
-  --chart-4: oklch(0.828 0.189 84.429);
-  --chart-5: oklch(0.769 0.188 70.08);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --brand: #0b6b53;
+  --brand-strong: #095a46;
+  --brand-soft: #e6f3ef;
+  --brand-tint: #f3f8f6;
+  --ink: #111418;
+  --ink-2: #4a5058;
+  --ink-3: #6b7178;
+  --paper: #ffffff;
+  --muted: #f3f4f6;
+  --muted-2: #f7f8f9;
+  --line: #e8eaed;
+  --field-border: #d5d9de;
+  --field: #fafbfb;
+  --warn: #8a3b00;
+  --warn-soft: #fff1e0;
+  --danger: #a13a1b;
+  --danger-soft: #fdecea;
+  --badge: #c2410c;
+  --star: #e8a317;
+  --login-bg: #eef0ec;
+  --login-card: #fffdf8;
+  --login-dot: #d9ddd6;
+  --login-line: #d9dcd3;
+  --login-ink: #3c424a;
+
+  --status-pending-bg: #fff1e0;
+  --status-pending-fg: #8a3b00;
+  --status-approved-bg: #e6f3ef;
+  --status-approved-fg: #0b6b53;
+  --status-progress-bg: #e8f0fb;
+  --status-progress-fg: #1f4e8c;
+  --status-overdue-bg: #fdecea;
+  --status-overdue-fg: #a13a1b;
+  --status-done-bg: #fff6db;
+  --status-done-fg: #7a5300;
+  --status-closed-bg: #f3f4f6;
+  --status-closed-fg: #4a5058;
+  --status-disputed-bg: #f2ecfb;
+  --status-disputed-fg: #5b3a94;
+
+  --avatar-1-bg: #e6f3ef;
+  --avatar-1-fg: #0b6b53;
+  --avatar-2-bg: #e8f0fb;
+  --avatar-2-fg: #1f4e8c;
+  --avatar-3-bg: #fff1e0;
+  --avatar-3-fg: #8a3b00;
+  --avatar-4-bg: #fce7ef;
+  --avatar-4-fg: #9d1b4f;
+  --avatar-5-bg: #f2ecfb;
+  --avatar-5-fg: #5b3a94;
+  --avatar-6-bg: #f3f4f6;
+  --avatar-6-fg: #4a5058;
+
+  --overlay-shadow:
+    0 16px 40px -8px rgb(17 20 24 / 0.16), 0 2px 8px rgb(17 20 24 / 0.06);
+  --ficha-shadow:
+    0 24px 48px -16px rgb(17 20 24 / 0.22), 0 2px 6px rgb(17 20 24 / 0.08);
+  --scrim: rgb(17 20 24 / 0.4);
+
+  --body-size: 1rem;
+  --radius: 0.75rem;
+
+  /* Nomes do shadcn apontando para os tokens. */
+  --background: var(--paper);
+  --foreground: var(--ink);
+  --card: var(--paper);
+  --card-foreground: var(--ink);
+  --popover: var(--paper);
+  --popover-foreground: var(--ink);
+  --primary: var(--brand);
+  --primary-foreground: var(--paper);
+  --secondary: var(--muted);
+  --secondary-foreground: var(--ink);
+  --muted-foreground: var(--ink-2);
+  --accent: var(--muted);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --border: var(--line);
+  --input: var(--field-border);
+  --ring: var(--brand);
+}
+
+@media (min-width: 64rem) {
+  :root {
+    --body-size: 1.0625rem;
+  }
+}
+
+@theme {
+  --text-xs: 0.8125rem;
+  --text-xs--line-height: 1.125rem;
+  --text-sm: 0.9375rem;
+  --text-sm--line-height: 1.375rem;
+  --text-lg: 1.1875rem;
+  --text-lg--line-height: 1.625rem;
+  --text-xl: 1.375rem;
+  --text-xl--line-height: 1.75rem;
+  --text-2xl: 1.625rem;
+  --text-2xl--line-height: 2rem;
+  --text-3xl: 2rem;
+  --text-3xl--line-height: 2.375rem;
+  --text-4xl: 2.75rem;
+  --text-4xl--line-height: 3.125rem;
+  --text-5xl: 5rem;
+  --text-5xl--line-height: 1;
+
+  --radius-sm: 0.625rem;
+  --radius-md: 0.75rem;
+  --radius-lg: 1rem;
+  --radius-xl: 1.25rem;
+
+  --spacing-bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
 @theme inline {
-  --radius-sm: calc(var(--radius) - 4px);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-lg: var(--radius);
-  --radius-xl: calc(var(--radius) + 4px);
+  --text-base: var(--body-size);
+  --text-base--line-height: 1.5;
+
+  --color-brand: var(--brand);
+  --color-brand-strong: var(--brand-strong);
+  --color-brand-soft: var(--brand-soft);
+  --color-brand-tint: var(--brand-tint);
+  --color-ink: var(--ink);
+  --color-ink-2: var(--ink-2);
+  --color-ink-3: var(--ink-3);
+  --color-paper: var(--paper);
+  --color-muted: var(--muted);
+  --color-muted-2: var(--muted-2);
+  --color-line: var(--line);
+  --color-field-border: var(--field-border);
+  --color-field: var(--field);
+  --color-warn: var(--warn);
+  --color-warn-soft: var(--warn-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
+  --color-badge: var(--badge);
+  --color-star: var(--star);
+  --color-login-bg: var(--login-bg);
+  --color-login-card: var(--login-card);
+  --color-login-line: var(--login-line);
+  --color-login-ink: var(--login-ink);
+  --color-scrim: var(--scrim);
+
+  --color-status-pending-bg: var(--status-pending-bg);
+  --color-status-pending-fg: var(--status-pending-fg);
+  --color-status-approved-bg: var(--status-approved-bg);
+  --color-status-approved-fg: var(--status-approved-fg);
+  --color-status-progress-bg: var(--status-progress-bg);
+  --color-status-progress-fg: var(--status-progress-fg);
+  --color-status-overdue-bg: var(--status-overdue-bg);
+  --color-status-overdue-fg: var(--status-overdue-fg);
+  --color-status-done-bg: var(--status-done-bg);
+  --color-status-done-fg: var(--status-done-fg);
+  --color-status-closed-bg: var(--status-closed-bg);
+  --color-status-closed-fg: var(--status-closed-fg);
+  --color-status-disputed-bg: var(--status-disputed-bg);
+  --color-status-disputed-fg: var(--status-disputed-fg);
+
+  --color-avatar-1-bg: var(--avatar-1-bg);
+  --color-avatar-1-fg: var(--avatar-1-fg);
+  --color-avatar-2-bg: var(--avatar-2-bg);
+  --color-avatar-2-fg: var(--avatar-2-fg);
+  --color-avatar-3-bg: var(--avatar-3-bg);
+  --color-avatar-3-fg: var(--avatar-3-fg);
+  --color-avatar-4-bg: var(--avatar-4-bg);
+  --color-avatar-4-fg: var(--avatar-4-fg);
+  --color-avatar-5-bg: var(--avatar-5-bg);
+  --color-avatar-5-fg: var(--avatar-5-fg);
+  --color-avatar-6-bg: var(--avatar-6-bg);
+  --color-avatar-6-fg: var(--avatar-6-fg);
+
   --color-background: var(--background);
   --color-foreground: var(--foreground);
   --color-card: var(--card);
@@ -53,7 +184,6 @@
   --color-primary-foreground: var(--primary-foreground);
   --color-secondary: var(--secondary);
   --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
   --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
@@ -61,44 +191,34 @@
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
-  --color-chart-1: var(--chart-1);
-  --color-chart-2: var(--chart-2);
-  --color-chart-3: var(--chart-3);
-  --color-chart-4: var(--chart-4);
-  --color-chart-5: var(--chart-5);
-  --color-sidebar: var(--sidebar);
-  --color-sidebar-foreground: var(--sidebar-foreground);
-  --color-sidebar-primary: var(--sidebar-primary);
-  --color-sidebar-primary-foreground: var(--sidebar-primary-foreground);
-  --color-sidebar-accent: var(--sidebar-accent);
-  --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
-  --color-sidebar-border: var(--sidebar-border);
-  --color-sidebar-ring: var(--sidebar-ring);
-  --font-sans: var(--font-sans);
-  --font-mono: var(--font-mono);
+
+  --shadow-overlay: var(--overlay-shadow);
+  --shadow-ficha: var(--ficha-shadow);
+
+  --font-sans: var(--font-figtree);
+  --font-mono: var(--font-plex-mono);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-line;
   }
 
   html {
     @apply font-sans;
+    -webkit-tap-highlight-color: transparent;
   }
 
-  /* Fundo off-white sutil + selecao em teal + ajustes de fonte */
   body {
-    @apply min-h-svh text-foreground;
-    background: linear-gradient(180deg, #fcfcfa 0%, #f6f8f6 100%);
-    font-feature-settings:
-      "ss01" 1,
-      "ss02" 1,
-      "cv03" 1;
+    @apply min-h-svh bg-paper text-base text-ink;
   }
 
   ::selection {
-    background: rgba(47, 177, 194, 0.18);
+    @apply bg-brand-soft text-ink;
+  }
+
+  :focus-visible {
+    @apply outline-2 outline-offset-2 outline-brand;
   }
 
   button,
@@ -107,4 +227,10 @@
   select {
     font: inherit;
   }
+}
+
+@utility dots {
+  background-color: var(--login-bg);
+  background-image: radial-gradient(var(--login-dot) 1px, transparent 1px);
+  background-size: 20px 20px;
 }

@@ -4,12 +4,20 @@ import { revalidatePath } from "next/cache"
 import { cookies } from "next/headers"
 
 import {
+  ApiError,
   apiRequest,
   API_URL,
-  getMe,
   getMessages,
+  getBadges,
+  getItemsPage,
+  getLoan,
+  getNotifications,
   type AppUser,
+  type Badges,
+  type ItemQuery,
   type ItemSummary,
+  type LoanEntry,
+  type NotificationEntry,
   type MessageEntry,
 } from "./api"
 import { getAccessToken } from "./auth"
@@ -34,11 +42,17 @@ export async function updateProfileAction(data: Partial<AppUser>) {
     })
     await storeCurrentUser(user)
     revalidatePath("/account")
+    revalidatePath("/")
     return { ok: true, user }
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível salvar.",
+      fieldErrors:
+        error instanceof ApiError
+          ? error.fields
+          : ({} as Record<string, string>),
+      error:
+        error instanceof Error ? error.message : "Não foi possível salvar.",
     }
   }
 }
@@ -97,7 +111,7 @@ export async function createLoanAction(data: {
   borrower_notes?: string
 }) {
   try {
-    const loan = await apiRequest("/api/loans/", {
+    const loan = await apiRequest<LoanEntry>("/api/loans/", {
       method: "POST",
       body: data,
     })
@@ -107,7 +121,8 @@ export async function createLoanAction(data: {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível reservar.",
+      error:
+        error instanceof Error ? error.message : "Não foi possível reservar.",
     }
   }
 }
@@ -124,34 +139,34 @@ export async function createReviewAction(data: {
       body: data,
     })
     revalidatePath("/account")
+    revalidatePath("/loans")
     return { ok: true }
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível enviar a avaliação.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível enviar a avaliação.",
     }
   }
 }
 
-export async function createReportAction(data: {
-  target_type: "usuario" | "item" | "emprestimo"
-  target_user?: string
-  target_item?: string
-  target_loan?: string
-  reason: string
-  description: string
-}) {
+// FormData: target_type, target_user|target_item|target_loan, reason,
+// description e, opcional, o arquivo "evidence".
+export async function createReportAction(form: FormData) {
   try {
-    await apiRequest("/api/reports/", {
-      method: "POST",
-      body: data,
-    })
-    revalidatePath("/account")
+    const evidence = form.get("evidence")
+    if (evidence instanceof File && evidence.size === 0) form.delete("evidence")
+    await apiRequest("/api/reports/", { method: "POST", body: form })
     return { ok: true }
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível enviar a denúncia.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível enviar a denúncia.",
     }
   }
 }
@@ -170,12 +185,18 @@ export async function createConversationAction(data: {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível abrir a conversa.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível abrir a conversa.",
     }
   }
 }
 
-export async function sendMessageAction(conversationId: string, content: string) {
+export async function sendMessageAction(
+  conversationId: string,
+  content: string
+) {
   try {
     await apiRequest(`/api/chat/${conversationId}/messages/`, {
       method: "POST",
@@ -186,19 +207,19 @@ export async function sendMessageAction(conversationId: string, content: string)
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível enviar a mensagem.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível enviar a mensagem.",
     }
   }
 }
 
+// Uma chamada só por volta do polling: quem está logado o cliente já sabe.
 export async function fetchThreadAction(
   conversationId: string
-): Promise<{ messages: MessageEntry[]; meId: string | null }> {
-  const [me, messages] = await Promise.all([
-    getMe(),
-    getMessages(conversationId),
-  ])
-  return { messages, meId: me?.id ?? null }
+): Promise<MessageEntry[]> {
+  return getMessages(conversationId)
 }
 
 export async function markNotificationReadAction(id: string) {
@@ -214,7 +235,37 @@ export async function markNotificationReadAction(id: string) {
   }
 }
 
-type ItemPayload = {
+export async function getBadgesAction(): Promise<Badges> {
+  return getBadges()
+}
+
+export async function getRecentNotificationsAction(): Promise<
+  NotificationEntry[]
+> {
+  const notifications = await getNotifications()
+  return notifications.slice(0, 8)
+}
+
+export async function markAllNotificationsReadAction() {
+  try {
+    await apiRequest("/api/notifications/read-all/", {
+      method: "POST",
+      body: {},
+    })
+    revalidatePath("/notifications")
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível marcar todos como lidos.",
+    }
+  }
+}
+
+export type ItemPayload = {
   name: string
   description: string
   subcategory: string
@@ -225,7 +276,7 @@ type ItemPayload = {
   image_urls?: string[]
 }
 
-type ItemUpdatePayload = Partial<ItemPayload>
+export type ItemUpdatePayload = Partial<ItemPayload> & { is_active?: boolean }
 
 export async function createItemAction(data: ItemPayload) {
   try {
@@ -240,7 +291,11 @@ export async function createItemAction(data: ItemPayload) {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível criar o item.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível criar o item.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
     }
   }
 }
@@ -259,7 +314,11 @@ export async function updateItemAction(id: string, data: ItemUpdatePayload) {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível atualizar o item.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível atualizar o item.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
     }
   }
 }
@@ -314,7 +373,10 @@ export async function deleteItemAction(id: string) {
   } catch (error) {
     return {
       ok: false,
-      error: error instanceof Error ? error.message : "Não foi possível excluir o item.",
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível excluir o item.",
     }
   }
 }
@@ -356,6 +418,82 @@ export async function pickupLoanAction(id: string) {
 
 export async function returnLoanAction(id: string) {
   return loanTransitionAction(id, "return")
+}
+
+export async function disputeLoanAction(id: string, reason: string) {
+  try {
+    await apiRequest(`/api/loans/${id}/dispute/`, {
+      method: "POST",
+      body: { reason },
+    })
+    revalidatePath("/loans")
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível abrir a disputa.",
+    }
+  }
+}
+
+export async function fetchLoanAction(id: string): Promise<LoanEntry | null> {
+  // Polling: falha (limite, rede) mantém a tela como está.
+  return getLoan(id).catch(() => null)
+}
+
+export async function changePasswordAction(data: {
+  old_password: string
+  new_password1: string
+  new_password2: string
+}) {
+  try {
+    await apiRequest("/api/auth/password/change/", {
+      method: "POST",
+      body: data,
+    })
+    return { ok: true, fieldErrors: {} as Record<string, string> }
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível trocar a senha.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
+    }
+  }
+}
+
+export async function countItemsAction(query: ItemQuery): Promise<number> {
+  return (await getItemsPage(query, 1)).count
+}
+
+export async function confirmPasswordResetAction(data: {
+  uid: string
+  token: string
+  new_password1: string
+  new_password2: string
+}) {
+  try {
+    await apiRequest("/api/auth/password/reset/confirm/", {
+      method: "POST",
+      auth: false,
+      body: data,
+    })
+    return { ok: true, fieldErrors: {} as Record<string, string> }
+  } catch (error) {
+    return {
+      ok: false,
+      error:
+        error instanceof Error
+          ? error.message
+          : "Não foi possível trocar a senha.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
+    }
+  }
 }
 
 export async function fetchApiHealthAction() {

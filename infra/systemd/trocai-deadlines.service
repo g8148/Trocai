@@ -1,0 +1,13 @@
+# Instalar em: /etc/systemd/system/trocai-deadlines.service
+# Disparado pelo trocai-deadlines.timer; não precisa de enable próprio.
+
+[Unit]
+Description=Trocai - lembretes e atrasos de devolução
+After=network.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+Group=ubuntu
+WorkingDirectory=/opt/Trocai/app/api
+ExecStart=/opt/Trocai/app/api/.venv/bin/python manage.py process_loan_deadlines

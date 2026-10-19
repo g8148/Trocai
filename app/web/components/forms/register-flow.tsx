@@ -1,6 +1,5 @@
 "use client"
 
-import Image from "next/image"
 import { useRouter } from "next/navigation"
 import { useState } from "react"
 import { Check, Loader2, MapPin, UserRound } from "lucide-react"
@@ -71,8 +70,7 @@ const STEP_1_FIELDS: Array<keyof RegisterValues> = [
   "password",
 ]
 
-const inputClassName =
-  "h-11 rounded-lg border-[#e0e0de] bg-white px-3.5 text-sm text-[#182034] shadow-none placeholder:text-[#b3b8c2] focus-visible:border-[#2fb1c2] focus-visible:ring-1 focus-visible:ring-[#2fb1c2]/40 aria-[invalid=true]:border-red-300 aria-[invalid=true]:ring-red-200"
+const inputClassName = "bg-paper"
 
 function splitName(fullName: string) {
   const parts = fullName.trim().split(/\s+/).filter(Boolean)
@@ -93,8 +91,7 @@ function maskCpf(value: string) {
 function maskPhone(value: string) {
   const digits = value.replace(/\D/g, "").slice(0, 11)
   if (digits.length <= 2) return digits
-  if (digits.length <= 7)
-    return `(${digits.slice(0, 2)}) ${digits.slice(2)}`
+  if (digits.length <= 7) return `(${digits.slice(0, 2)}) ${digits.slice(2)}`
   if (digits.length <= 10)
     return `(${digits.slice(0, 2)}) ${digits.slice(2, 6)}-${digits.slice(6)}`
   return `(${digits.slice(0, 2)}) ${digits.slice(2, 3)} ${digits.slice(3, 7)}-${digits.slice(7)}`
@@ -160,10 +157,9 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
               <div
                 className={cn(
                   "flex h-9 w-9 items-center justify-center rounded-full border text-sm font-semibold transition-colors",
-                  done && "border-[#2fb1c2] bg-[#2fb1c2] text-white",
-                  active &&
-                    "border-[#2fb1c2] bg-[#2fb1c2]/10 text-[#1f8d9c]",
-                  !done && !active && "border-[#e0e0de] bg-white text-[#b3b8c2]"
+                  done && "border-brand bg-brand text-paper",
+                  active && "border-brand bg-brand-soft text-brand",
+                  !done && !active && "border-field-border bg-paper text-ink-3"
                 )}
               >
                 {done ? (
@@ -174,8 +170,8 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
               </div>
               <span
                 className={cn(
-                  "text-[11px] font-medium tracking-wide",
-                  active || done ? "text-[#182034]" : "text-[#b3b8c2]"
+                  "text-xs font-semibold",
+                  active || done ? "text-ink" : "text-ink-3"
                 )}
               >
                 {node.label}
@@ -183,10 +179,10 @@ function StepIndicator({ step }: { step: 1 | 2 }) {
             </div>
 
             {index === 0 ? (
-              <div className="mb-5 h-0.5 w-12 overflow-hidden rounded-full bg-[#e0e0de]">
+              <div className="mb-5 h-0.5 w-12 overflow-hidden rounded-full bg-line">
                 <div
                   className={cn(
-                    "h-full rounded-full bg-[#2fb1c2] transition-all duration-500",
+                    "h-full rounded-full bg-brand transition-all duration-500",
                     step > 1 ? "w-full" : "w-0"
                   )}
                 />
@@ -214,12 +210,16 @@ function FieldRow({
     <div className="space-y-1.5">
       <label
         htmlFor={htmlFor}
-        className="block text-[11px] font-medium uppercase tracking-widest text-[#666]"
+        className="block text-base font-semibold text-ink"
       >
         {label}
       </label>
       {children}
-      {error ? <p className="text-xs text-red-500">{error}</p> : null}
+      {error ? (
+        <p role="alert" className="text-sm font-medium text-danger">
+          {error}
+        </p>
+      ) : null}
     </div>
   )
 }
@@ -286,7 +286,9 @@ export function RegisterFlow() {
   }
 
   // Retorna a mensagem geral montada (ou null), para o chamador decidir o texto.
-  function applyApiErrors(fieldErrors: Record<string, string[] | string>): string | null {
+  function applyApiErrors(
+    fieldErrors: Record<string, string[] | string>
+  ): string | null {
     const mapped: FieldErrors = {}
     const generalMessages: string[] = []
     let hasStepOneError = false
@@ -366,19 +368,11 @@ export function RegisterFlow() {
   return (
     <>
       <div>
-        <div className="mb-6 flex flex-col items-center text-center">
-          <Image
-            src="/logo.png"
-            alt="Trocaí"
-            width={120}
-            height={86}
-            className="mb-4 h-14 w-auto"
-            priority
-          />
-          <h1 className="text-2xl font-semibold tracking-[-0.03em] text-[#182034]">
+        <div className="mb-6 flex flex-col gap-1">
+          <h1 className="text-2xl font-extrabold tracking-tight text-ink">
             Crie sua conta
           </h1>
-          <p className="mt-1 text-sm text-[#5d6678]">
+          <p className="text-base text-ink-2">
             {step === 1
               ? "Comece com seus dados pessoais."
               : "Agora, onde você mora — é assim que te conectamos a vizinhos por perto."}
@@ -391,11 +385,17 @@ export function RegisterFlow() {
 
         {step === 1 ? (
           <div className="space-y-4">
-            <FieldRow label="Nome completo" htmlFor="fullName" error={errors.fullName}>
+            <FieldRow
+              label="Nome completo"
+              htmlFor="fullName"
+              error={errors.fullName}
+            >
               <Input
                 id="fullName"
                 value={values.fullName}
-                onChange={(event) => updateField("fullName", event.target.value)}
+                onChange={(event) =>
+                  updateField("fullName", event.target.value)
+                }
                 aria-invalid={Boolean(errors.fullName)}
                 className={inputClassName}
                 placeholder="Aluno Unoesc"
@@ -450,7 +450,9 @@ export function RegisterFlow() {
                 id="password"
                 type="password"
                 value={values.password}
-                onChange={(event) => updateField("password", event.target.value)}
+                onChange={(event) =>
+                  updateField("password", event.target.value)
+                }
                 aria-invalid={Boolean(errors.password)}
                 className={inputClassName}
                 placeholder="Pelo menos 8 caracteres"
@@ -459,7 +461,10 @@ export function RegisterFlow() {
             </FieldRow>
 
             {formError ? (
-              <p className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-600">
+              <p
+                role="alert"
+                className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"
+              >
                 {formError}
               </p>
             ) : null}
@@ -467,7 +472,8 @@ export function RegisterFlow() {
             <Button
               type="button"
               onClick={goToStepTwo}
-              className="h-11 w-full rounded-lg bg-[#2fb1c2] text-sm font-semibold text-white shadow-none hover:bg-[#26a0b0]"
+              size="lg"
+              className="w-full"
             >
               Continuar
             </Button>
@@ -490,7 +496,7 @@ export function RegisterFlow() {
                   autoComplete="postal-code"
                 />
                 {isLookingUpCep ? (
-                  <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-[#8a92a3]" />
+                  <Loader2 className="absolute top-1/2 right-3 h-4 w-4 -translate-y-1/2 animate-spin text-ink-3" />
                 ) : null}
               </div>
             </FieldRow>
@@ -547,26 +553,39 @@ export function RegisterFlow() {
                     )
                   }
                   aria-invalid={Boolean(errors.state)}
-                  className={cn(inputClassName, "w-16 text-center uppercase")}
+                  className={cn(inputClassName, "w-20 text-center uppercase")}
                   placeholder="SC"
                 />
               </FieldRow>
             </div>
 
-            <p className="text-xs leading-5 text-[#8a92a3]">
+            <p className="text-sm text-ink-2">
               Ao criar a conta, você concorda com os{" "}
-              <a href="/termos" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#182034] transition-colors">
+              <a
+                href="/termos"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand underline-offset-4 hover:underline"
+              >
                 Termos de Serviço
               </a>{" "}
               e a{" "}
-              <a href="/privacidade" target="_blank" rel="noopener noreferrer" className="underline hover:text-[#182034] transition-colors">
+              <a
+                href="/privacidade"
+                target="_blank"
+                rel="noopener noreferrer"
+                className="font-semibold text-brand underline-offset-4 hover:underline"
+              >
                 Política de Privacidade
               </a>
               .
             </p>
 
             {formError ? (
-              <p className="rounded-md border border-red-100 bg-red-50 px-3 py-2 text-xs text-red-600">
+              <p
+                role="alert"
+                className="rounded-md bg-danger-soft px-3 py-2 text-sm text-danger"
+              >
                 {formError}
               </p>
             ) : null}
@@ -574,13 +593,14 @@ export function RegisterFlow() {
             <div className="flex gap-3">
               <Button
                 type="button"
-                variant="outline"
+                variant="secondary"
                 onClick={() => {
                   setErrors({})
                   setFormError(null)
                   setStep(1)
                 }}
-                className="h-11 flex-1 rounded-lg"
+                size="lg"
+                className="flex-1"
               >
                 Voltar
               </Button>
@@ -588,7 +608,8 @@ export function RegisterFlow() {
                 type="button"
                 onClick={handleSubmit}
                 disabled={isSubmitting}
-                className="h-11 flex-1 rounded-lg bg-[#2fb1c2] text-sm font-semibold text-white shadow-none hover:bg-[#26a0b0]"
+                size="lg"
+                className="flex-1"
               >
                 {isSubmitting ? "Criando conta..." : "Criar conta"}
               </Button>
@@ -597,12 +618,9 @@ export function RegisterFlow() {
         )}
       </div>
 
-      <p className="mt-6 text-center text-sm text-[#8a92a3]">
+      <p className="mt-6 text-center text-base text-ink-2">
         Já tem conta?{" "}
-        <a
-          href="/login"
-          className="font-medium text-[#2fb1c2] hover:underline"
-        >
+        <a href="/login" className="font-semibold text-brand hover:underline">
           Entrar
         </a>
       </p>

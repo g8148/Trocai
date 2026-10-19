@@ -2,17 +2,88 @@ from django.db import transaction
 from django.db.models import Q
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
-from rest_framework import generics, permissions, status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import generics, permissions, serializers, status
 from rest_framework.exceptions import ValidationError
 from rest_framework.response import Response
 from rest_framework.views import APIView
 
+from chat.services import get_or_create_conversation
 from items.models import Item
 from notifications.models import Notification
+from reports.models import Report
+from reviews.models import Review
 
 from .models import Loan
+from .transitions import check
 from .serializers import LoanSerializer
+
+
+def _parties_queryset(user):
+    return Loan.objects.filter(Q(borrower=user) | Q(lender=user), is_deleted=False)
+
+
+def _get_party_loan(request, pk):
+    # Quem não é parte do empréstimo recebe 404: nem a existência vaza.
+    return get_object_or_404(
+        _parties_queryset(request.user).select_for_update(of=("self",)), pk=pk
+    )
+
+
+OPEN_STATUSES = [
+    Loan.StatusChoices.PENDING,
+    Loan.StatusChoices.APPROVED,
+    Loan.StatusChoices.IN_PROGRESS,
+    Loan.StatusChoices.OVERDUE,
+    Loan.StatusChoices.DISPUTED,
+]
+
+
+def _close_request_notifications(loan):
+    # O pedido foi respondido ou cancelado: o aviso não pede mais ação.
+    Notification.objects.filter(
+        type=Notification.TypeChoices.LOAN_REQUEST,
+        related_object_type="loan",
+        related_object_id=loan.id,
+        is_read=False,
+    ).update(is_read=True)
+
+
+# Com o item em mãos: retirado, atrasado, em disputa, ou aceito com a data
+# de retirada já chegada.
+IN_HAND_STATUSES = [
+    Loan.StatusChoices.IN_PROGRESS,
+    Loan.StatusChoices.OVERDUE,
+    Loan.StatusChoices.DISPUTED,
+]
+
+
+def sync_item_availability(item):
+    """Recalcula a disponibilidade do item a partir dos empréstimos em aberto.
+
+    Com alguém usando o item, emprestado; sobrando só pedidos ou reservas
+    futuras já aceitas, reservado; sem nada em aberto, disponível. O lock na
+    linha do item serializa o cálculo com pedidos e outras transições.
+    """
+    # no_key: não trava inserts que só referenciam o item (conversa, foto).
+    item = Item.objects.select_for_update(no_key=True).get(pk=item.pk)
+    if item.is_deleted:
+        return item
+    loans = item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False)
+    in_hand = loans.filter(
+        Q(status__in=IN_HAND_STATUSES)
+        | Q(status=Loan.StatusChoices.APPROVED, pickup_date__lte=timezone.now())
+    )
+    if in_hand.exists():
+        availability = Item.AvailabilityChoices.BORROWED
+    elif loans.exists():
+        availability = Item.AvailabilityChoices.RESERVED
+    else:
+        availability = Item.AvailabilityChoices.AVAILABLE
+    if item.availability != availability:
+        item.availability = availability
+        item.save(update_fields=["availability", "updated_at"])
+    return item
 
 
 def _notify(recipient, notification_type, title, message, loan):
@@ -34,15 +105,27 @@ class LoanListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        return Loan.objects.filter(
-            Q(borrower=user) | Q(lender=user),
-            is_deleted=False,
+        return (
+            _parties_queryset(self.request.user)
+            .select_related("item", "borrower", "lender")
+            .prefetch_related("item__images")
         )
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.request.user.is_authenticated:
+            context["reviewed_loan_ids"] = set(
+                Review.objects.filter(reviewer=self.request.user, is_deleted=False)
+                .values_list("loan_id", flat=True)
+            )
+        return context
 
     @transaction.atomic
     def perform_create(self, serializer):
-        item = serializer.validated_data["item"]
+        # Lock na linha do item: um pedido e uma pausa simultâneos não podem
+        # deixar um item pausado com pedido em aberto.
+        item = Item.objects.select_for_update().get(pk=serializer.validated_data["item"].pk)
+        serializer.validated_data["item"] = item
 
         if item.owner == self.request.user:
             raise ValidationError("Você não pode solicitar o empréstimo do próprio item.")
@@ -50,12 +133,35 @@ class LoanListCreateView(generics.ListCreateAPIView):
         if item.is_deleted or not item.is_active:
             raise ValidationError("Item indisponível")
 
-        if item.availability != Item.AvailabilityChoices.AVAILABLE:
+        # Com reserva, dá para pedir um item já emprestado para datas livres.
+        if item.availability != Item.AvailabilityChoices.AVAILABLE and not (
+            item.allow_reservation and item.availability != Item.AvailabilityChoices.UNAVAILABLE
+        ):
             raise ValidationError("Item não disponível")
 
-        loan = serializer.save(borrower=self.request.user, lender=item.owner)
-        item.availability = Item.AvailabilityChoices.RESERVED
-        item.save()
+        pickup = serializer.validated_data["pickup_date"]
+        expected = serializer.validated_data["expected_return_date"]
+        # Item já retirado e vencido continua ocupando o item até voltar. Um
+        # aceito que ninguém retirou vale só pelas próprias datas.
+        overlaps = (
+            item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False, pickup_date__lt=expected)
+            .filter(
+                Q(expected_return_date__gt=pickup)
+                | Q(status__in=IN_HAND_STATUSES, expected_return_date__lte=timezone.now())
+            )
+            .exists()
+        )
+        if overlaps:
+            raise ValidationError("Este item já está reservado nessas datas.")
+
+        loan = serializer.save(
+            borrower=self.request.user,
+            lender=item.owner,
+            conversation=get_or_create_conversation(item, self.request.user, item.owner),
+        )
+        if item.availability == Item.AvailabilityChoices.AVAILABLE:
+            item.availability = Item.AvailabilityChoices.RESERVED
+            item.save()
 
         _notify(
             recipient=item.owner,
@@ -74,11 +180,9 @@ class LoanDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        user = self.request.user
-        return Loan.objects.filter(
-            Q(borrower=user) | Q(lender=user),
-            is_deleted=False,
-        )
+        return _parties_queryset(self.request.user).select_related(
+            "item", "borrower", "lender"
+        ).prefetch_related("item__images")
 
 
 @extend_schema(tags=["Empréstimos"])
@@ -89,21 +193,14 @@ class LoanApproveView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        loan = get_object_or_404(Loan, pk=pk, is_deleted=False)
+        loan = _get_party_loan(request, pk)
 
-        if request.user != loan.lender:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        if loan.status != Loan.StatusChoices.PENDING:
-            return Response(
-                {"detail": "Apenas empréstimos pendentes podem ser aprovados."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        check(loan, request.user, "approve")
 
         loan.status = Loan.StatusChoices.APPROVED
-        loan.item.availability = Item.AvailabilityChoices.BORROWED
-        loan.item.save()
+        _close_request_notifications(loan)
         loan.save()
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -124,25 +221,14 @@ class LoanReturnView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        loan = get_object_or_404(Loan, pk=pk, is_deleted=False)
+        loan = _get_party_loan(request, pk)
 
-        if request.user != loan.lender:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        if loan.status not in {
-            Loan.StatusChoices.APPROVED,
-            Loan.StatusChoices.IN_PROGRESS,
-        }:
-            return Response(
-                {"detail": "Apenas empréstimos aprovados ou em andamento podem ser devolvidos."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        check(loan, request.user, "return")
 
         loan.status = Loan.StatusChoices.RETURNED
         loan.actual_return_date = timezone.now()
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -163,21 +249,14 @@ class LoanRejectView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        loan = get_object_or_404(Loan, pk=pk, is_deleted=False)
+        loan = _get_party_loan(request, pk)
 
-        if request.user != loan.lender:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        if loan.status != Loan.StatusChoices.PENDING:
-            return Response(
-                {"detail": "Apenas empréstimos pendentes podem ser rejeitados."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        check(loan, request.user, "reject")
 
         loan.status = Loan.StatusChoices.REJECTED
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        _close_request_notifications(loan)
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -198,28 +277,18 @@ class LoanCancelView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        loan = get_object_or_404(Loan, pk=pk, is_deleted=False)
+        loan = _get_party_loan(request, pk)
 
-        if request.user != loan.borrower:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        if loan.status not in {
-            Loan.StatusChoices.PENDING,
-            Loan.StatusChoices.APPROVED,
-        }:
-            return Response(
-                {"detail": "Apenas empréstimos pendentes ou aprovados podem ser cancelados."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        check(loan, request.user, "cancel")
 
         loan.status = Loan.StatusChoices.CANCELLED
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        _close_request_notifications(loan)
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.lender,
-            notification_type=Notification.TypeChoices.LOAN_REQUEST,
+            notification_type=Notification.TypeChoices.SYSTEM,
             title="Solicitação cancelada",
             message=f"{loan.borrower.first_name or loan.borrower.username} cancelou o pedido de empréstimo de {loan.item.name}.",
             loan=loan,
@@ -236,25 +305,61 @@ class LoanPickupView(APIView):
 
     @transaction.atomic
     def post(self, request, pk):
-        loan = get_object_or_404(Loan, pk=pk, is_deleted=False)
+        loan = _get_party_loan(request, pk)
 
-        if request.user != loan.borrower:
-            return Response(status=status.HTTP_403_FORBIDDEN)
-
-        if loan.status != Loan.StatusChoices.APPROVED:
-            return Response(
-                {"detail": "Apenas empréstimos aprovados podem ter a retirada confirmada."},
-                status=status.HTTP_400_BAD_REQUEST,
-            )
+        check(loan, request.user, "pickup")
 
         loan.status = Loan.StatusChoices.IN_PROGRESS
         loan.save()
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.lender,
             notification_type=Notification.TypeChoices.LOAN_APPROVED,
             title="Item retirado",
             message=f"{loan.borrower.first_name or loan.borrower.username} confirmou a retirada de {loan.item.name}.",
+            loan=loan,
+        )
+
+        return Response(status=status.HTTP_200_OK)
+
+
+@extend_schema(
+    tags=["Empréstimos"],
+    request=inline_serializer("LoanDisputeRequest", {"reason": serializers.CharField()}),
+    responses={200: None},
+)
+class LoanDisputeView(APIView):
+    """Abre uma disputa (qualquer parte, com o empréstimo em andamento ou atrasado)."""
+
+    permission_classes = [permissions.IsAuthenticated]
+
+    @transaction.atomic
+    def post(self, request, pk):
+        loan = _get_party_loan(request, pk)
+        check(loan, request.user, "dispute")
+
+        reason = str(request.data.get("reason", "")).strip()
+        if not reason:
+            raise ValidationError({"reason": "Conte o que aconteceu para abrir a disputa."})
+
+        loan.status = Loan.StatusChoices.DISPUTED
+        loan.save()
+
+        Report.objects.create(
+            reporter=request.user,
+            target_type=Report.TargetTypeChoices.LOAN,
+            target_loan=loan,
+            reason=reason,
+            description=reason,
+        )
+
+        other = loan.borrower if request.user == loan.lender else loan.lender
+        _notify(
+            recipient=other,
+            notification_type=Notification.TypeChoices.SYSTEM,
+            title="Empréstimo em disputa",
+            message=f"{request.user.first_name or request.user.username} abriu uma disputa sobre {loan.item.name}. A equipe do Trocai vai analisar.",
             loan=loan,
         )
 

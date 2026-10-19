@@ -59,8 +59,9 @@ class ReviewTests(APITestCase):
         response = self.client.post(self.list_url, data, format='json')
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
         self.assertEqual(response.data['item_rating'], 5)
-        self.assertEqual(response.data['reviewer']['username'], 'borrower_r')
-        self.assertEqual(response.data['reviewed_user']['username'], 'lender_r')
+        self.assertEqual(response.data['reviewer']['id'], str(self.borrower.id))
+        self.assertEqual(response.data['reviewed_user']['id'], str(self.lender.id))
+        self.assertNotIn('username', response.data['reviewer'])
 
     def test_create_review_without_completed_loan_returns_400(self):
         # Requer: colega valida loan.status == 'returned' no perform_create
@@ -119,7 +120,7 @@ class ReviewTests(APITestCase):
             format='json',
         )
         self.assertEqual(r2.status_code, status.HTTP_201_CREATED)
-        self.assertEqual(r2.data['reviewed_user']['username'], 'borrower_r')
+        self.assertEqual(r2.data['reviewed_user']['id'], str(self.borrower.id))
 
     def test_create_review_invalid_rating_returns_400(self):
         self.client.force_authenticate(user=self.borrower)
@@ -182,4 +183,4 @@ class ReviewListFilterTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         results = response.data['results'] if 'results' in response.data else response.data
         self.assertEqual(len(results), 1)
-        self.assertEqual(results[0]['reviewed_user']['username'], 'lf')
+        self.assertEqual(results[0]['reviewed_user']['id'], str(self.lender.id))
