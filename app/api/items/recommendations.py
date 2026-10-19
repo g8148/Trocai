@@ -14,7 +14,7 @@ from loans.models import Loan
 from loans.views import OPEN_STATUSES
 
 from .models import Item
-from .ranking import score_items
+from .ranking import annotate_item_rating, score_items
 
 LIMIT = 12
 
@@ -54,8 +54,6 @@ def candidates(user):
     Fora: os dele, pausados, excluídos, indisponíveis e os que ele tem em
     troca ativa (pedido, aceito, com ele, atrasado ou em disputa).
     """
-    from .views import _annotate_item_rating
-
     active = Loan.objects.filter(
         borrower=user, status__in=OPEN_STATUSES, is_deleted=False
     ).values("item_id")
@@ -65,7 +63,7 @@ def candidates(user):
         .exclude(owner=user)
         .exclude(id__in=active)
     )
-    return _annotate_item_rating(queryset)
+    return annotate_item_rating(queryset)
 
 
 def _unavailable_first_key(item_availability):
@@ -105,28 +103,55 @@ def _affinity(sub, cat, history):
     return best, via_loan
 
 
-def _rows(queryset):
+def _rows(queryset, scored):
+    """{id: row} dos candidatos pontuados, numa consulta só (sem lista IN)."""
     return {
         row["id"]: row
         for row in queryset.values(
             "id", "availability", "subcategory_id", "subcategory__category_id"
         )
+        if row["id"] in scored
     }
+
+
+def _without_history(queryset, user):
+    """Tira o que o usuário já pediu ou sobre o que conversou (subconsultas)."""
+    asked = Loan.objects.filter(borrower=user, is_deleted=False).values("item_id")
+    talked = Conversation.objects.filter(participants=user, item__isnull=False).values("item_id")
+    return queryset.exclude(id__in=asked).exclude(id__in=talked)
+
+
+def _popular(queryset, rows, scored, limit):
+    """Os mais emprestados dentro do raio, por número de vizinhos distintos."""
+    # Contagem à parte: o queryset já tem joins de avaliação, e um segundo
+    # Count sobre os empréstimos multiplicaria as linhas.
+    picked = (
+        Loan.objects.filter(item__in=queryset.values("id"), status__in=PICKED_UP, is_deleted=False)
+        .values("item_id")
+        .annotate(n=Count("borrower", distinct=True))
+        .values_list("item_id", "n")
+    )
+    nearby = [(i, n) for i, n in picked if i in rows and scored[i].within_radius]
+    nearby.sort(
+        key=lambda r: (_unavailable_first_key(rows[r[0]]["availability"]), -r[1], -scored[r[0]].score)
+    )
+    return [(item_id, POPULAR_NEARBY) for item_id, _ in nearby[:limit]]
 
 
 def recommended_for(user, limit=LIMIT):
     """("personal" | "popular", [(item_id, reason)]) para o Início.
 
-    Com histórico: nota = pontuação × (1 + afinidade), só afinidade > 0.
-    Sem histórico ou sem candidato afim: os mais emprestados dentro do raio.
+    Com histórico: nota = pontuação × (1 + afinidade), só afinidade > 0, e o
+    que faltar para `limit` vem dos populares. Sem candidato afim: só os
+    populares, os mais emprestados dentro do raio.
     """
     if not _has_location(user):
         return "popular", []
 
     history = _history(user)
-    queryset = candidates(user).exclude(id__in=list(history))
+    queryset = _without_history(candidates(user), user)
     scored = score_items(queryset, user)
-    rows = _rows(queryset.filter(id__in=list(scored)))
+    rows = _rows(queryset, scored)
 
     personal = []
     for item_id, row in rows.items():
@@ -139,39 +164,30 @@ def recommended_for(user, limit=LIMIT):
         nota = scored[item_id].score * (1 + affinity)
         key = (_unavailable_first_key(row["availability"]), -nota)
         personal.append((key, item_id, {"code": "because_borrowed", "label": label}))
-    if personal:
-        personal.sort(key=lambda entry: entry[0])
-        return "personal", [(item_id, reason) for _, item_id, reason in personal[:limit]]
+    personal.sort(key=lambda entry: entry[0])
+    result = [(item_id, reason) for _, item_id, reason in personal[:limit]]
 
-    # Contagem à parte: o queryset já tem joins de avaliação, e um segundo
-    # Count sobre os empréstimos multiplicaria as linhas.
-    nearby = {i: rows[i]["availability"] for i, s in scored.items() if s.within_radius}
-    popular = (
-        Loan.objects.filter(item_id__in=list(nearby), status__in=PICKED_UP, is_deleted=False)
-        .values("item_id")
-        .annotate(picked=Count("borrower", distinct=True))
-        .values_list("item_id", "picked")
-    )
-    ordered = sorted(
-        popular,
-        key=lambda r: (_unavailable_first_key(nearby[r[0]]), -r[1], -scored[r[0]].score),
-    )
-    return "popular", [(item_id, POPULAR_NEARBY) for item_id, _ in ordered[:limit]]
+    chosen = {item_id for item_id, _ in result}
+    popular = [p for p in _popular(queryset, rows, scored, limit) if p[0] not in chosen]
+    if not result:
+        return "popular", popular
+    return "personal", result + popular[: limit - len(result)]
 
 
 def similar_to(item, user, limit=LIMIT):
     """[(item_id, reason)] para a tela do item, até `limit` por seção.
 
     Primeiro a coocorrência (o que os tomadores deste item também pegaram,
-    por número de tomadores, com o mínimo de MIN_CO_BORROWERS); depois, para completar, os da mesma
-    subcategoria e então da mesma categoria, só dentro do raio.
+    por número de tomadores, com o mínimo de MIN_CO_BORROWERS); depois, para
+    completar, os da mesma subcategoria e então da mesma categoria, só dentro
+    do raio. O que o usuário já pediu ou conversou fica de fora.
     """
     if not _has_location(user):
         return []
 
-    queryset = candidates(user).exclude(id=item.id)
+    queryset = _without_history(candidates(user).exclude(id=item.id), user)
     scored = score_items(queryset, user)
-    rows = _rows(queryset.filter(id__in=list(scored)))
+    rows = _rows(queryset, scored)
 
     borrowers = (
         Loan.objects.filter(item=item, status__in=CO_BORROWED, is_deleted=False)
@@ -179,11 +195,12 @@ def similar_to(item, user, limit=LIMIT):
         .values("borrower_id")
     )
     # O dono sabe para quem emprestou; para ele, só os parecidos.
-    together = Counter() if item.owner_id == user.id else Counter(
-        dict(
+    together = Counter()
+    if item.owner_id != user.id:
+        co_borrowed = (
             Loan.objects.filter(
                 borrower_id__in=borrowers,
-                item_id__in=list(rows),
+                item__in=queryset.values("id"),
                 status__in=CO_BORROWED,
                 is_deleted=False,
             )
@@ -192,7 +209,7 @@ def similar_to(item, user, limit=LIMIT):
             .filter(n__gte=MIN_CO_BORROWERS)
             .values_list("item_id", "n")
         )
-    )
+        together.update({i: n for i, n in co_borrowed if i in rows})
 
     def key(item_id, *first):
         return (_unavailable_first_key(rows[item_id]["availability"]), *first, -scored[item_id].score)

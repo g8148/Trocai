@@ -29,7 +29,11 @@ export function loanStep(loan: LoanEntry): LoanStep {
     PRIMARY_ORDER.find((action) => actions.includes(action)) ?? null
   const secondary = SECONDARY_ORDER.filter((action) => actions.includes(action))
   const isLender = loan.my_role === "lender"
-  const other = isLender ? loan.borrower.first_name : loan.lender.first_name
+  const otherName = (
+    isLender ? loan.borrower.first_name : loan.lender.first_name
+  )?.trim()
+  const other = otherName || "o vizinho"
+  const Other = otherName || "O vizinho"
   const item = loan.item_name ?? "o item"
   const pickup = formatShortDate(loan.pickup_date)
   const expected = loan.expected_return_date
@@ -50,12 +54,12 @@ export function loanStep(loan: LoanEntry): LoanStep {
           ? {
               title: "Próximo passo: responder o pedido",
               hint: expected
-                ? `${other} quer pegar de ${pickup} a ${formatShortDate(expected)}.`
-                : `${other} quer pegar a partir de ${pickup}.`,
+                ? `${Other} quer pegar de ${pickup} a ${formatShortDate(expected)}.`
+                : `${Other} quer pegar a partir de ${pickup}.`,
             }
           : {
               title: `Esperando ${other} responder`,
-              hint: "Você recebe um aviso quando ele responder.",
+              hint: "Você recebe um aviso assim que houver resposta.",
             }),
       }
     case "approved":

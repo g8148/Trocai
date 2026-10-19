@@ -5,7 +5,7 @@ from rest_framework.test import APITestCase
 from items.models import Category, Item, SubCategory
 from items.ranking import score_items
 from items.tests import CHAPECO, HERVAL_DOESTE, JOACABA
-from items.views import _annotate_item_rating
+from items.ranking import annotate_item_rating
 from loans.models import Loan
 
 User = get_user_model()
@@ -55,7 +55,7 @@ class RecommendationTestCase(APITestCase):
 
 class ScoreItemsTests(RecommendationTestCase):
     def _scores(self):
-        return score_items(_annotate_item_rating(Item.objects.all()), self.ana)
+        return score_items(annotate_item_rating(Item.objects.all()), self.ana)
 
     def test_score_items_closer_item_scores_higher_returns_200(self):
         perto = self._item(self.marina, 'Perto', self.a1)
@@ -190,6 +190,22 @@ class RecommendedTests(RecommendationTestCase):
 
         self.assertEqual(len(self._get()['results']), 12)
 
+    def test_recommended_short_personal_topped_up_with_popular(self):
+        self._history()
+        self._item(self.marina, 'Afim', self.a1)
+        joel = self._user('joel', None)
+        popular = self._item(self.marina, 'Popular', self.b1)
+        self._loan(popular, joel)
+
+        data = self._get()
+
+        self.assertEqual(data['mode'], 'personal')
+        self.assertEqual(self._names(data['results']), ['Afim', 'Popular'])
+        self.assertEqual(
+            [r['reason']['code'] for r in data['results']],
+            ['because_borrowed', 'popular_nearby'],
+        )
+
     def test_recommended_unauthenticated_returns_401(self):
         self.client.force_authenticate(user=None)
         self.assertEqual(
@@ -298,6 +314,13 @@ class SimilarTests(RecommendationTestCase):
 
         self.assertEqual(self._get(), [])
 
+
+    def test_similar_excludes_viewer_history(self):
+        ja = self._item(self.vizinho, 'Já peguei', self.a1)
+        self._loan(ja, self.ana)
+        self._item(self.vizinho, 'Mesma sub', self.a1)
+
+        self.assertEqual(self._names(self._get()), ['Mesma sub'])
 
     def test_similar_owner_view_hides_cooccurrence(self):
         # O dono sabe para quem emprestou: a coocorrência entregaria o

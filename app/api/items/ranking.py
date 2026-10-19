@@ -9,9 +9,23 @@ de um item mal avaliado que está mais perto.
 import math
 from typing import NamedTuple
 
-from django.db.models import Avg, Count, F
+from django.db.models import Avg, Count, F, Q
 
 from reviews.models import Review
+
+# Só a nota do tomador conta para o item: o dono também avalia o empréstimo,
+# mas não pode pontuar o próprio item.
+ITEM_REVIEWS = Q(loans__reviews__is_deleted=False) & Q(
+    loans__reviews__reviewer=F("loans__borrower")
+)
+
+
+def annotate_item_rating(queryset):
+    return queryset.annotate(
+        avg_item_rating=Avg("loans__reviews__item_rating", filter=ITEM_REVIEWS),
+        num_reviews=Count("loans__reviews", filter=ITEM_REVIEWS),
+    )
+
 
 # Média bayesiana: itens/donos sem avaliação partem de uma nota neutra, e
 # poucas avaliações pesam pouco (1 nota 5 não vence 20 notas 4.8).

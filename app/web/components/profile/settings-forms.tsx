@@ -2,10 +2,10 @@
 
 import { AlertTriangle, Camera, Loader2 } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useRef, useState } from "react"
+import { useId, useRef, useState } from "react"
 import { toast } from "sonner"
 
-import { RADIUS_OPTIONS } from "@/components/home/radius-picker"
+import { RadiusRadios } from "@/components/trocai/radius-radios"
 import { UserAvatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
 import { Field } from "@/components/ui/field"
@@ -16,7 +16,6 @@ import {
   uploadAvatarAction,
 } from "@/lib/app-actions"
 import { useAction } from "@/lib/use-action"
-import { cn } from "@/lib/utils"
 
 type Errors = Record<string, string | undefined>
 
@@ -207,6 +206,7 @@ export function AddressForm({
   geocodingFailed: boolean
 }) {
   const router = useRouter()
+  const radiusLabelId = useId()
   const [values, setValues] = useState({
     ...initial,
     zip_code: maskCep(initial.zip_code),
@@ -331,36 +331,20 @@ export function AddressForm({
         </Field>
       </div>
       <fieldset className="flex flex-col gap-2">
-        <legend className="mb-1 text-base font-semibold text-ink">
+        <legend
+          id={radiusLabelId}
+          className="mb-1 text-base font-semibold text-ink"
+        >
           Mostrar itens até
         </legend>
-        <div role="radiogroup" className="flex gap-2">
-          {RADIUS_OPTIONS.map((radius) => {
-            const active = values.search_radius_km === radius
-            return (
-              <button
-                key={radius}
-                type="button"
-                role="radio"
-                aria-checked={active}
-                onClick={() =>
-                  setValues((current) => ({
-                    ...current,
-                    search_radius_km: radius,
-                  }))
-                }
-                className={cn(
-                  "h-12 flex-1 rounded-full border text-base",
-                  active
-                    ? "border-brand bg-brand-soft font-bold text-brand"
-                    : "border-field-border bg-paper text-ink"
-                )}
-              >
-                {radius} km
-              </button>
-            )
-          })}
-        </div>
+        <RadiusRadios
+          value={values.search_radius_km}
+          labelledBy={radiusLabelId}
+          onChange={(radius) =>
+            setValues((current) => ({ ...current, search_radius_km: radius }))
+          }
+          buttonClassName="h-12"
+        />
       </fieldset>
       <Button
         type="submit"

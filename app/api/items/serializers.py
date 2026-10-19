@@ -89,6 +89,14 @@ class ItemSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
+        extra_kwargs = {
+            "subcategory": {
+                "error_messages": {
+                    "does_not_exist": "Esse tipo não existe mais. Escolha outro.",
+                    "incorrect_type": "Escolha um tipo da lista.",
+                }
+            }
+        }
         read_only_fields = [
             "id",
             "owner",

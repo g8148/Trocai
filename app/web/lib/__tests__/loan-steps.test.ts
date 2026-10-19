@@ -128,4 +128,20 @@ describe("loanStep", () => {
     expect(step.pill).toBe("Com o vizinho")
     expect(step.pill).not.toContain("null")
   })
+
+  it("sem primeiro nome usa 'o vizinho' e não presume gênero", () => {
+    const waiting = loanStep(
+      loan({ lender: { id: "u-marina", first_name: "", avatar: null } })
+    )
+    expect(waiting.title).toBe("Esperando o vizinho responder")
+    expect(waiting.hint).not.toMatch(/\bele\b/)
+
+    const asked = loanStep(
+      loan({
+        my_role: "lender",
+        borrower: { id: "u-ana", first_name: " ", avatar: null },
+      })
+    )
+    expect(asked.hint.startsWith("O vizinho quer pegar")).toBe(true)
+  })
 })

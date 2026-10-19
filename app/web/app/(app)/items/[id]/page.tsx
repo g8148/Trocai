@@ -175,7 +175,8 @@ export default async function ItemPage({
               ownerId={item.owner.id}
               ownerName={ownerName}
               canRequest={canRequest}
-              borrowedNow={!available}
+              availability={item.availability}
+              booked={item.booked_ranges ?? []}
             />
           )}
 
@@ -245,7 +246,8 @@ export default async function ItemPage({
           ownerId={item.owner.id}
           ownerName={ownerName}
           canRequest={canRequest}
-          borrowedNow={!available}
+          availability={item.availability}
+          booked={item.booked_ranges ?? []}
         />
       ) : null}
     </div>

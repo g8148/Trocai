@@ -2,16 +2,16 @@
 
 import { MapPin } from "lucide-react"
 import { useRouter } from "next/navigation"
-import { useState } from "react"
+import { useId, useState } from "react"
 
+import { RadiusRadios } from "@/components/trocai/radius-radios"
 import { updateProfileAction } from "@/lib/app-actions"
 import { useAction } from "@/lib/use-action"
-import { cn } from "@/lib/utils"
-
-export const RADIUS_OPTIONS = [1, 3, 5, 10] as const
 
 export function RadiusPicker({ value }: { value: number }) {
   const router = useRouter()
+  // A página monta o seletor duas vezes (celular e desktop): id único.
+  const labelId = useId()
   const [selected, setSelected] = useState(value)
   const save = useAction(
     async (radius: number, previous: number) => {
@@ -36,36 +36,16 @@ export function RadiusPicker({ value }: { value: number }) {
       aria-busy={save.pending}
     >
       <MapPin className="size-5 text-brand" aria-hidden />
-      <span id="radius-label" className="flex-1 lg:flex-none">
+      <span id={labelId} className="flex-1 lg:flex-none">
         Mostrar itens até
       </span>
-      <div
-        role="radiogroup"
-        aria-labelledby="radius-label"
-        className="flex gap-2"
-      >
-        {RADIUS_OPTIONS.map((radius) => {
-          const active = radius === selected
-          return (
-            <button
-              key={radius}
-              type="button"
-              role="radio"
-              aria-checked={active}
-              disabled={save.pending}
-              onClick={() => choose(radius)}
-              className={cn(
-                "h-11 flex-1 rounded-full border px-4 text-base transition-colors disabled:opacity-70 lg:flex-none",
-                active
-                  ? "border-brand bg-brand-soft font-bold text-brand"
-                  : "border-field-border bg-paper text-ink hover:bg-muted"
-              )}
-            >
-              {radius} km
-            </button>
-          )
-        })}
-      </div>
+      <RadiusRadios
+        value={selected}
+        onChange={choose}
+        labelledBy={labelId}
+        disabled={save.pending}
+        buttonClassName="h-11 px-4 lg:flex-none"
+      />
       <span className="hidden lg:inline">de você</span>
     </div>
   )

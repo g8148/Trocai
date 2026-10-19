@@ -12,6 +12,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet"
 import { createConversationAction } from "@/lib/app-actions"
+import type { BookedRange } from "@/lib/booked"
 import { useAction } from "@/lib/use-action"
 import { RequestForm } from "./request-form"
 
@@ -52,7 +53,23 @@ type RequestProps = {
   ownerId: string
   ownerName: string
   canRequest: boolean
-  borrowedNow: boolean
+  availability: string
+  booked: BookedRange[]
+}
+
+const BLOCKED_TITLE: Record<string, string> = {
+  borrowed: "Emprestado no momento",
+  reserved: "Reservado no momento",
+}
+
+function blockedTitle(availability: string) {
+  return BLOCKED_TITLE[availability] ?? "Indisponível no momento"
+}
+
+function blockedHint({ availability, ownerName }: RequestProps) {
+  return availability in BLOCKED_TITLE
+    ? `${ownerName} não aceita pedidos para datas futuras. Combine pela conversa.`
+    : "Este item não está recebendo pedidos agora."
 }
 
 // Desktop: cartão fixo na coluna da direita.
@@ -63,19 +80,19 @@ export function RequestCard(props: RequestProps) {
       aria-labelledby="request-title"
     >
       <h2 id="request-title" className="text-xl font-bold text-ink">
-        {props.canRequest ? "Pedir emprestado" : "Emprestado no momento"}
+        {props.canRequest
+          ? "Pedir emprestado"
+          : blockedTitle(props.availability)}
       </h2>
       {props.canRequest ? (
         <RequestForm
           itemId={props.itemId}
           ownerName={props.ownerName}
-          borrowedNow={props.borrowedNow}
+          availability={props.availability}
+          booked={props.booked}
         />
       ) : (
-        <p className="text-base text-ink-2">
-          {props.ownerName} não aceita pedidos enquanto o item está com outra
-          pessoa. Combine pela conversa.
-        </p>
+        <p className="text-base text-ink-2">{blockedHint(props)}</p>
       )}
       <ChatButton
         itemId={props.itemId}
@@ -106,7 +123,7 @@ export function RequestBar(props: RequestProps) {
         ) : (
           <>
             <p className="text-center text-sm font-semibold text-warn">
-              Emprestado no momento
+              {blockedTitle(props.availability)}
             </p>
             <ChatButton
               itemId={props.itemId}
@@ -125,7 +142,8 @@ export function RequestBar(props: RequestProps) {
             <RequestForm
               itemId={props.itemId}
               ownerName={props.ownerName}
-              borrowedNow={props.borrowedNow}
+              availability={props.availability}
+              booked={props.booked}
               onSent={() => setOpen(false)}
             />
             <ChatButton

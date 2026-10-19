@@ -547,3 +547,20 @@ class ItemPageSizeTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.assertEqual(response.data['count'], 25)
         self.assertEqual(len(response.data['results']), 25)
+
+
+class ItemSubcategoryErrorTests(APITestCase):
+    def test_create_item_missing_subcategory_returns_400_with_readable_message(self):
+        owner = User.objects.create_user(username='sub', email='sub@x.com', password='senha123', cpf='555.000.000-77')
+        self.client.force_authenticate(user=owner)
+
+        response = self.client.post('/api/items/', {
+            'name': 'Furadeira', 'description': 'x',
+            'subcategory': '91edff11-7993-45af-a4a3-c7a8ff711210',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            str(response.data['subcategory'][0]),
+            'Esse tipo não existe mais. Escolha outro.',
+        )

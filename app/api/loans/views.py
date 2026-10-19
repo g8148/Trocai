@@ -57,22 +57,38 @@ def _close_request_notifications(loan):
     ).update(is_read=True)
 
 
-def _release_item(item):
-    """Disponibilidade do item depois que um empréstimo dele foi encerrado.
+# Com o item em mãos: retirado, atrasado, em disputa, ou aceito com a data
+# de retirada já chegada.
+IN_HAND_STATUSES = [
+    Loan.StatusChoices.IN_PROGRESS,
+    Loan.StatusChoices.OVERDUE,
+    Loan.StatusChoices.DISPUTED,
+]
 
-    Sobrando empréstimo em uso o item segue emprestado; sobrando só pedidos,
-    reservado; sem nada em aberto, volta a ficar disponível.
+
+def sync_item_availability(item):
+    """Recalcula a disponibilidade do item a partir dos empréstimos em aberto.
+
+    Com alguém usando o item, emprestado; sobrando só pedidos ou reservas
+    futuras já aceitas, reservado; sem nada em aberto, disponível. O lock na
+    linha do item serializa o cálculo com pedidos e outras transições.
     """
-    open_statuses = set(
-        item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False).values_list("status", flat=True)
+    item = Item.objects.select_for_update().get(pk=item.pk)
+    if item.is_deleted:
+        return item
+    loans = item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False)
+    in_hand = loans.filter(
+        Q(status__in=IN_HAND_STATUSES)
+        | Q(status=Loan.StatusChoices.APPROVED, pickup_date__lte=timezone.now())
     )
-    if open_statuses - {Loan.StatusChoices.PENDING}:
+    if in_hand.exists():
         item.availability = Item.AvailabilityChoices.BORROWED
-    elif open_statuses:
+    elif loans.exists():
         item.availability = Item.AvailabilityChoices.RESERVED
     else:
         item.availability = Item.AvailabilityChoices.AVAILABLE
     item.save()
+    return item
 
 
 def _notify(recipient, notification_type, title, message, loan):
@@ -187,9 +203,8 @@ class LoanApproveView(APIView):
 
         loan.status = Loan.StatusChoices.APPROVED
         _close_request_notifications(loan)
-        loan.item.availability = Item.AvailabilityChoices.BORROWED
-        loan.item.save()
         loan.save()
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -217,7 +232,7 @@ class LoanReturnView(APIView):
         loan.status = Loan.StatusChoices.RETURNED
         loan.actual_return_date = timezone.now()
         loan.save()
-        _release_item(loan.item)
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -245,7 +260,7 @@ class LoanRejectView(APIView):
         loan.status = Loan.StatusChoices.REJECTED
         loan.save()
         _close_request_notifications(loan)
-        _release_item(loan.item)
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -273,7 +288,7 @@ class LoanCancelView(APIView):
         loan.status = Loan.StatusChoices.CANCELLED
         loan.save()
         _close_request_notifications(loan)
-        _release_item(loan.item)
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.lender,
@@ -300,6 +315,7 @@ class LoanPickupView(APIView):
 
         loan.status = Loan.StatusChoices.IN_PROGRESS
         loan.save()
+        sync_item_availability(loan.item)
 
         _notify(
             recipient=loan.lender,

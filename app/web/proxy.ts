@@ -1,6 +1,8 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
+import { loginRedirectPath } from "@/lib/login-redirect"
+
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 const ACCESS_MAX_AGE = 30 * 60
 
@@ -38,17 +40,22 @@ export default async function proxy(request: NextRequest) {
   const refreshToken = request.cookies.get("trocai_refresh")?.value
 
   const isProtectedRoute =
-    pathname === "/" || PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
+    pathname === "/" ||
+    PROTECTED_PREFIXES.some((prefix) => pathname.startsWith(prefix))
   const isAuthOnly = AUTH_ONLY.some((path) => pathname.startsWith(path))
 
   if (isProtectedRoute && !accessToken) {
+    const toLogin = new URL(
+      loginRedirectPath(pathname, request.nextUrl.search),
+      request.url
+    )
     if (!refreshToken) {
-      return NextResponse.redirect(new URL("/login", request.url))
+      return NextResponse.redirect(toLogin)
     }
 
     const newAccess = await tryRefresh(refreshToken)
     if (!newAccess) {
-      return NextResponse.redirect(new URL("/login", request.url))
+      return NextResponse.redirect(toLogin)
     }
 
     const response = NextResponse.next()

@@ -18,7 +18,7 @@ from chat.models import Conversation, Message
 from chat.services import get_or_create_conversation
 from items.models import Item, ItemImage, SubCategory
 from loans.models import Loan
-from loans.views import _release_item
+from loans.views import sync_item_availability
 from notifications.models import Notification
 from reports.models import Report
 from reviews.models import Review
@@ -350,4 +350,4 @@ class Command(BaseCommand):
                               reason="O cabo voltou rachado.", description="O cabo voltou rachado.")
 
         for item in items.values():
-            _release_item(item)
+            sync_item_availability(item)

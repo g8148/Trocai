@@ -4,7 +4,7 @@ import uuid
 
 from django.core.files.storage import default_storage
 from django.db import transaction
-from django.db.models import Avg, Case, Count, F, IntegerField, Q, Value, When
+from django.db.models import Case, IntegerField, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema, inline_serializer
@@ -12,8 +12,16 @@ from rest_framework import generics, permissions, serializers, status
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
+from loans.views import IN_USE_STATUSES, OPEN_STATUSES
+
 from .models import Category, Item
-from .ranking import proximity_for, proximity_map, rank_by_proximity, score_items
+from .ranking import (
+    annotate_item_rating,
+    proximity_for,
+    proximity_map,
+    rank_by_proximity,
+    score_items,
+)
 from .recommendations import recommended_for, similar_to
 from .serializers import (
     CategorySerializer,
@@ -23,20 +31,6 @@ from .serializers import (
 )
 
 logger = logging.getLogger(__name__)
-
-# Só a nota do tomador conta para o item: o dono também avalia o empréstimo,
-# mas não pode pontuar o próprio item.
-ITEM_REVIEWS = Q(loans__reviews__is_deleted=False) & Q(
-    loans__reviews__reviewer=F("loans__borrower")
-)
-
-
-def _annotate_item_rating(queryset):
-    return queryset.annotate(
-        avg_item_rating=Avg("loans__reviews__item_rating", filter=ITEM_REVIEWS),
-        num_reviews=Count("loans__reviews", filter=ITEM_REVIEWS),
-    )
-
 
 def _uuid_or_none(value):
     try:
@@ -124,7 +118,7 @@ class ItemListCreateView(generics.ListCreateAPIView):
                 | Q(subcategory__category__name__icontains=search)
             )
 
-        queryset = _annotate_item_rating(queryset)
+        queryset = annotate_item_rating(queryset)
 
         user = self.request.user
         nearby = p.get("nearby") in {"1", "true"}
@@ -163,11 +157,34 @@ class ItemListCreateView(generics.ListCreateAPIView):
         serializer.save(owner=self.request.user)
 
 
+def _booked_ranges(item):
+    """Períodos ocupados por empréstimos em aberto, para o calendário do pedido.
+
+    Mesma regra do conflito de datas em loans.views: um empréstimo em uso e já
+    vencido segue ocupando o item até voltar, então fica sem fim (end=None).
+    Só datas: nada de quem pediu.
+    """
+    now = timezone.now()
+    field = serializers.DateTimeField()
+    ranges = []
+    for loan in item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False).order_by(
+        "pickup_date"
+    ):
+        open_ended = loan.status in IN_USE_STATUSES and loan.expected_return_date <= now
+        ranges.append(
+            {
+                "start": field.to_representation(loan.pickup_date),
+                "end": None if open_ended else field.to_representation(loan.expected_return_date),
+            }
+        )
+    return ranges
+
+
 @extend_schema(tags=["Itens"])
 class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ItemSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
-    queryset = _annotate_item_rating(
+    queryset = annotate_item_rating(
         Item.objects.select_related("owner", "subcategory", "subcategory__category")
         .prefetch_related("images")
         .filter(is_deleted=False)
@@ -184,7 +201,9 @@ class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
         info = proximity_for(instance, request.user)
         context = self.get_serializer_context()
         context["proximity"] = {instance.id: info} if info else {}
-        return Response(self.get_serializer_class()(instance, context=context).data)
+        data = self.get_serializer_class()(instance, context=context).data
+        data["booked_ranges"] = _booked_ranges(instance)
+        return Response(data)
 
     def update(self, request, *args, **kwargs):
         # A validação de pausa consulta os empréstimos do item; o lock na linha
@@ -222,7 +241,7 @@ class ItemImageUploadView(generics.GenericAPIView):
 def _serialize_recommendations(view, pairs):
     """Serializa [(item_id, reason)] na ordem dada, com distância e motivo."""
     ids = [item_id for item_id, _ in pairs]
-    items = _annotate_item_rating(
+    items = annotate_item_rating(
         Item.objects.select_related("owner", "subcategory", "subcategory__category")
         .prefetch_related("images")
         .filter(id__in=ids)

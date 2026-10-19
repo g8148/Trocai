@@ -1,6 +1,6 @@
 "use client"
 
-import { addDays, format, isBefore, startOfDay } from "date-fns"
+import { addDays, format, isAfter, isBefore, startOfDay } from "date-fns"
 import { ptBR } from "date-fns/locale"
 import { CalendarDays, Info, Send } from "lucide-react"
 import { useRouter } from "next/navigation"
@@ -16,6 +16,7 @@ import {
 } from "@/components/ui/popover"
 import { Textarea } from "@/components/ui/textarea"
 import { createLoanAction } from "@/lib/app-actions"
+import { isDayBooked, lastReturnDay, type BookedRange } from "@/lib/booked"
 import { useAction } from "@/lib/use-action"
 import { cn } from "@/lib/utils"
 
@@ -38,12 +39,12 @@ function DateField({
   label,
   value,
   onChange,
-  disabledBefore,
+  isDisabled,
 }: {
   label: string
   value: Date | undefined
   onChange: (date: Date | undefined) => void
-  disabledBefore: Date
+  isDisabled: (date: Date) => boolean
 }) {
   const [open, setOpen] = useState(false)
   return (
@@ -74,7 +75,7 @@ function DateField({
               onChange(date)
               setOpen(false)
             }}
-            disabled={(date) => isBefore(date, disabledBefore)}
+            disabled={isDisabled}
             className="[--cell-size:--spacing(11)]"
           />
         </PopoverContent>
@@ -86,12 +87,14 @@ function DateField({
 export function RequestForm({
   itemId,
   ownerName,
-  borrowedNow,
+  availability,
+  booked,
   onSent,
 }: {
   itemId: string
   ownerName: string
-  borrowedNow: boolean
+  availability: string
+  booked: BookedRange[]
   onSent?: () => void
 }) {
   const router = useRouter()
@@ -127,27 +130,44 @@ export function RequestForm({
 
   return (
     <form onSubmit={submit} className="flex flex-col gap-4" noValidate>
-      {borrowedNow ? (
+      {availability !== "available" || booked.length > 0 ? (
         <p className="flex gap-2 rounded-md bg-warn-soft p-3 text-sm text-warn">
           <Info className="mt-0.5 size-4 shrink-0" aria-hidden />
-          Está emprestado agora, mas você pode pedir para datas livres.
+          {availability === "borrowed"
+            ? "Está emprestado agora, mas você pode pedir para datas livres."
+            : "Algumas datas já estão ocupadas. Escolha um período livre."}
         </p>
       ) : null}
       <div className="grid grid-cols-2 gap-3">
         <DateField
           label="Retirar em"
           value={pickup}
-          disabledBefore={today}
+          isDisabled={(date) =>
+            isBefore(date, today) || isDayBooked(date, booked)
+          }
           onChange={(date) => {
             setPickup(date)
-            if (date && giveBack && !isBefore(date, giveBack))
+            const limit = date ? lastReturnDay(date, booked) : null
+            if (
+              date &&
+              giveBack &&
+              (!isBefore(date, giveBack) || (limit && isAfter(giveBack, limit)))
+            )
               setGiveBack(undefined)
           }}
         />
         <DateField
           label="Devolver até"
           value={giveBack}
-          disabledBefore={pickup ? addDays(pickup, 1) : addDays(today, 1)}
+          isDisabled={(date) => {
+            const first = pickup ? addDays(pickup, 1) : addDays(today, 1)
+            const last = pickup ? lastReturnDay(pickup, booked) : null
+            return (
+              isBefore(date, first) ||
+              Boolean(last && isAfter(date, last)) ||
+              isDayBooked(date, booked)
+            )
+          }}
           onChange={setGiveBack}
         />
       </div>

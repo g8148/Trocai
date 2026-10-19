@@ -1,6 +1,7 @@
 import "server-only"
 
 import { getAccessToken, getCurrentUser, type AuthUser } from "./auth"
+import type { BookedRange } from "./booked"
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
@@ -84,6 +85,8 @@ export interface ItemSummary {
   availability: string
   allow_reservation: boolean
   is_active: boolean
+  // Só no detalhe: períodos ocupados, para o calendário do pedido.
+  booked_ranges?: BookedRange[]
   times_borrowed: number
   cover_image: string | null
   average_rating: number | null

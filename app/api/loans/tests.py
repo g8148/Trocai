@@ -642,3 +642,97 @@ class LoanReviewFixesTests(LoanTestBase):
         self.assertFalse(
             Notification.objects.filter(recipient=self.lender, type='loan_request', is_read=False).exists()
         )
+
+
+class LoanAvailabilitySyncTests(LoanTestBase):
+    def _future_pending(self, borrower=None, days=10):
+        start = timezone.now() + timedelta(days=days)
+        return Loan.objects.create(
+            item=self.item_available, borrower=borrower or self.borrower,
+            lender=self.lender, status='pending',
+            pickup_date=start, expected_return_date=start + timedelta(days=2),
+        )
+
+    def _availability(self):
+        self.item_available.refresh_from_db()
+        return self.item_available.availability
+
+    def test_approve_future_reservation_keeps_item_reserved_returns_200(self):
+        self.loan.delete()
+        future = self._future_pending()
+        self.client.force_authenticate(user=self.lender)
+
+        response = self.client.post(f'/api/loans/{future.id}/approve/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self._availability(), 'reserved')
+
+    def test_approve_due_pickup_marks_item_borrowed_returns_200(self):
+        self.client.force_authenticate(user=self.lender)
+
+        response = self.client.post(self.approve_url)
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self._availability(), 'borrowed')
+
+    def test_pickup_future_reservation_marks_item_borrowed_returns_200(self):
+        self.loan.delete()
+        future = self._future_pending()
+        Loan.objects.filter(pk=future.pk).update(status='approved')
+        self.client.force_authenticate(user=self.borrower)
+
+        response = self.client.post(f'/api/loans/{future.id}/pickup/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(self._availability(), 'borrowed')
+
+    def test_sync_item_availability_locks_item_row(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        if not connection.features.has_select_for_update:
+            self.skipTest('Banco sem SELECT ... FOR UPDATE (rodar em Postgres).')
+        self.client.force_authenticate(user=self.lender)
+
+        with CaptureQueriesContext(connection) as queries:
+            self.client.post(f'/api/loans/{self.loan.id}/reject/')
+
+        locked = [
+            q['sql'] for q in queries.captured_queries
+            if 'FOR UPDATE' in q['sql'] and '"items_item"' in q['sql'].split('FROM')[1]
+        ]
+        self.assertTrue(locked)
+
+
+class ItemBookedRangesTests(LoanTestBase):
+    def test_item_detail_lists_booked_ranges_returns_200(self):
+        other = User.objects.create_user(
+            username='terceiro', email='t@test.com', password='senha123', cpf='777.777.777-71',
+        )
+        Loan.objects.create(
+            item=self.item_available, borrower=other, lender=self.lender, status='cancelled',
+            pickup_date='2026-05-01T10:00:00Z', expected_return_date='2026-05-03T10:00:00Z',
+        )
+        self.client.force_authenticate(user=other)
+
+        response = self.client.get(f'/api/items/{self.item_available.id}/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data['booked_ranges']), 1)
+        booked = response.data['booked_ranges'][0]
+        self.assertEqual(set(booked), {'start', 'end'})
+        self.assertTrue(booked['start'].startswith('2026-04-10'))
+        self.assertTrue(booked['end'].startswith('2026-04-20'))
+
+    def test_item_detail_overdue_loan_is_open_ended(self):
+        Loan.objects.filter(pk=self.loan.pk).update(status='overdue')
+        self.client.force_authenticate(user=self.borrower)
+
+        response = self.client.get(f'/api/items/{self.item_available.id}/')
+
+        self.assertIsNone(response.data['booked_ranges'][0]['end'])
+
+    def test_item_list_omits_booked_ranges(self):
+        self.client.force_authenticate(user=self.borrower)
+        response = self.client.get('/api/items/')
+        self.assertNotIn('booked_ranges', response.data['results'][0])
