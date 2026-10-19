@@ -431,3 +431,7 @@ export interface PublicUser {
 export async function getPublicUser(id: string) {
   return safeRequest<PublicUser | null>(() => apiRequest<PublicUser>(`/api/accounts/${id}/`), null)
 }
+
+export async function getLoan(id: string) {
+  return safeRequest<LoanEntry | null>(() => apiRequest<LoanEntry>(`/api/loans/${id}/`), null)
+}

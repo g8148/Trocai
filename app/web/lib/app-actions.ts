@@ -9,6 +9,7 @@ import {
   getMe,
   getMessages,
   getBadges,
+  getLoan,
   getNotifications,
   type AppUser,
   type Badges,
@@ -129,6 +130,7 @@ export async function createReviewAction(data: {
       body: data,
     })
     revalidatePath("/account")
+    revalidatePath("/loans")
     return { ok: true }
   } catch (error) {
     return {
@@ -382,6 +384,23 @@ export async function pickupLoanAction(id: string) {
 
 export async function returnLoanAction(id: string) {
   return loanTransitionAction(id, "return")
+}
+
+export async function disputeLoanAction(id: string, reason: string) {
+  try {
+    await apiRequest(`/api/loans/${id}/dispute/`, { method: "POST", body: { reason } })
+    revalidatePath("/loans")
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Não foi possível abrir a disputa.",
+    }
+  }
+}
+
+export async function fetchLoanAction(id: string): Promise<LoanEntry | null> {
+  return getLoan(id)
 }
 
 export async function fetchApiHealthAction() {

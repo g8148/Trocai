@@ -70,11 +70,11 @@ export function NextStepCard({
       </p>
       {step.hint ? <p className="text-base text-ink">{step.hint}</p> : null}
       {step.primary || showReject ? (
-        <div className="flex flex-wrap gap-2">
+        <div className="flex flex-col gap-2">
           {step.primary ? (
             <Button
               size="lg"
-              className="min-w-0 flex-1"
+              className="w-full"
               onClick={() => onAction(step.primary!)}
               pending={pendingAction === step.primary}
               pendingLabel={PENDING_LABEL[step.primary] ?? "Enviando..."}

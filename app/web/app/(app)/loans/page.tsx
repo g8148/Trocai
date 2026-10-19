@@ -1,23 +1,26 @@
-import { getLoans, getMe } from "@/lib/api"
-import { LoansView } from "@/components/loans-view"
+import { ArrowLeftRight } from "lucide-react"
+
+import { EmptyState } from "@/components/trocai/empty-state"
+import { getLoans } from "@/lib/api"
 
 export default async function LoansPage() {
-  const [me, loans] = await Promise.all([getMe(), getLoans()])
-
-  const received = me ? loans.filter((loan) => loan.lender.id === me.id) : []
-  const sent = me ? loans.filter((loan) => loan.borrower.id === me.id) : []
-
+  const loans = await getLoans()
   return (
-    <div className="mx-auto max-w-5xl px-4 pt-4 pb-12 lg:px-0 lg:pt-8">
-      <header className="mb-6">
-        <h1 className="text-2xl font-semibold tracking-tight text-[#111]">
-          Meus empréstimos
-        </h1>
-        <p className="mt-1 text-sm text-[#999]">
-          Acompanhe os pedidos que você fez e as solicitações nos seus itens.
-        </p>
-      </header>
-      <LoansView received={received} sent={sent} />
+    <div className="flex h-full items-center justify-center p-8">
+      {loans.length > 0 ? (
+        <EmptyState
+          icon={ArrowLeftRight}
+          title="Escolha uma troca para ver a conversa"
+          className="w-full max-w-lg"
+        />
+      ) : (
+        <EmptyState
+          icon={ArrowLeftRight}
+          title="Você ainda não tem trocas"
+          action={{ label: "Procurar itens perto de você", href: "/" }}
+          className="w-full max-w-lg"
+        />
+      )}
     </div>
   )
 }

@@ -2,7 +2,7 @@ import Link from "next/link"
 import { ChevronLeft, Flag } from "lucide-react"
 
 import { getConversation, getMe, getMessages } from "@/lib/api"
-import { ChatThread } from "@/components/chat-thread"
+import { ChatThread } from "@/components/chat/chat-thread"
 
 const MOCK_THREADS: Record<
   string,
