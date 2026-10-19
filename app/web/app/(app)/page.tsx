@@ -1,49 +1,98 @@
+import { ArrowRight, MapPin } from "lucide-react"
 import Link from "next/link"
 
-import { getItems } from "@/lib/api"
-import { FeaturedItemsCarousel } from "@/components/featured-items-carousel"
-import { ItemCard } from "@/components/item-card"
+import { CategoryStrip } from "@/components/home/category-strip"
+import { PendingReminder } from "@/components/home/pending-reminder"
+import { RadiusPicker } from "@/components/home/radius-picker"
+import { SearchHero } from "@/components/home/search-hero"
+import { EmptyState } from "@/components/trocai/empty-state"
+import { ItemCard } from "@/components/trocai/item-card"
+import { Wordmark } from "@/components/trocai/wordmark"
+import { getCategories, getItems, getLoans, getMe } from "@/lib/api"
 
 export default async function HomePage() {
-  const items = await getItems(undefined, undefined, undefined, undefined, undefined, undefined, true)
-  const catalog = items
+  const [me, categories, loans] = await Promise.all([
+    getMe(),
+    getCategories(),
+    getLoans(),
+  ])
+  const hasLocation = Boolean(me?.latitude && me?.longitude)
+  const radius = me?.search_radius_km ?? 5
+  const items = hasLocation ? await getItems({ nearby: true }) : []
 
   return (
-    <div className="pb-8 pt-4 lg:pt-8">
-      <section className="space-y-6 px-4 lg:space-y-8 lg:px-0">
-        <FeaturedItemsCarousel items={items} />
+    <div className="flex flex-col gap-6 px-4 pt-4 pb-8 lg:gap-8 lg:px-0 lg:pt-10">
+      <header className="flex items-center justify-between lg:hidden">
+        <Wordmark />
+        {hasLocation ? (
+          <Link
+            href="/account/endereco"
+            className="flex min-h-11 items-center gap-1.5 text-sm font-semibold text-brand"
+          >
+            <MapPin className="size-4" aria-hidden />
+            {me?.city ? `${me.city} · ` : ""}
+            {radius} km
+          </Link>
+        ) : null}
+      </header>
 
-        <div className="space-y-4">
-          <div className="flex items-end justify-between gap-3">
-            <div>
-              <p className="text-[0.72rem] font-semibold uppercase tracking-[0.2em] text-[#2fb1c2]">
-                Descobertas
-              </p>
-              <h2 className="mt-1 text-[1.6rem] font-semibold tracking-[-0.05em] text-[#182034]">
-                Produtos para você explorar
-              </h2>
-            </div>
-            <Link
-              href="/search"
-              className="rounded-full border border-black/8 px-4 py-2 text-sm font-medium text-[#182034] transition hover:bg-black/5"
-            >
-              Ver tudo
-            </Link>
-          </div>
-
-          {catalog.length > 0 ? (
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-              {catalog.map((item) => (
-                <ItemCard key={item.id} item={item} href={`/items/${item.id}`} />
-              ))}
-            </div>
-          ) : items.length > 0 ? (
-            <div className="rounded-[26px] border border-dashed border-black/10 bg-[#efeeec] p-6 text-center text-[#5d6678]">
-              Adicione mais itens no catálogo para enriquecer a busca.
+      <section className="flex flex-col gap-4 lg:gap-5">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink lg:text-4xl">
+          O que você precisa pegar emprestado?
+        </h1>
+        <SearchHero />
+        <div className="flex flex-col gap-4 lg:flex-row lg:flex-wrap lg:items-center lg:gap-x-5">
+          {hasLocation ? (
+            <div className="hidden lg:block">
+              <RadiusPicker value={radius} />
             </div>
           ) : null}
+          <CategoryStrip categories={categories} />
         </div>
       </section>
+
+      <PendingReminder loans={loans} />
+
+      {hasLocation ? (
+        <section className="flex flex-col gap-4 lg:border-t lg:border-line lg:pt-6">
+          <div className="flex items-baseline justify-between gap-4">
+            <h2 className="text-xl font-bold text-ink lg:text-2xl">
+              Perto de você
+            </h2>
+            <Link
+              href="/search"
+              className="flex min-h-11 items-center gap-1.5 text-base font-semibold text-brand"
+            >
+              Ver todos
+              <ArrowRight className="size-5" aria-hidden />
+            </Link>
+          </div>
+          <div className="lg:hidden">
+            <RadiusPicker value={radius} />
+          </div>
+          {items.length > 0 ? (
+            <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
+              {items.slice(0, 12).map((item) => (
+                <ItemCard key={item.id} item={item} />
+              ))}
+            </div>
+          ) : (
+            <EmptyState
+              icon={MapPin}
+              title="Ainda não há itens perto de você"
+              description="Aumente a distância ou seja o primeiro a emprestar algo no bairro."
+              action={{ label: "Emprestar um item", href: "/items/new" }}
+            />
+          )}
+        </section>
+      ) : (
+        <EmptyState
+          icon={MapPin}
+          title="Cadastre seu endereço para ver o que está perto"
+          description="Usamos o endereço só para calcular a distância. Ninguém vê sua rua."
+          action={{ label: "Cadastrar endereço", href: "/account/endereco" }}
+        />
+      )}
     </div>
   )
 }

@@ -8,6 +8,8 @@ function loan(overrides: Partial<LoanEntry> = {}): LoanEntry {
     id: "loan-1",
     item: "item-1",
     item_name: "Furadeira Bosch",
+    item_cover: null,
+    item_owner_id: "u-marina",
     borrower: { id: "u-ana", username: "ana", first_name: "Ana", avatar: null },
     lender: {
       id: "u-marina",

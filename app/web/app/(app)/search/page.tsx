@@ -1,7 +1,7 @@
 import Link from "next/link"
 
 import { getItems } from "@/lib/api"
-import { ItemCard } from "@/components/item-card"
+import { ItemCard } from "@/components/trocai/item-card"
 import { FilterDrawer } from "@/components/filter-drawer"
 
 export default async function SearchPage({
@@ -23,15 +23,14 @@ export default async function SearchPage({
     segregation,
   } = await searchParams
 
-  const items = await getItems(
-    q,
-    type === "tool" || type === "service" ? type : undefined,
-    undefined,
+  const items = await getItems({
+    search: q,
+    type: type === "tool" || type === "service" ? type : undefined,
     condition,
     availability,
     segregation,
-    true,
-  )
+    nearby: true,
+  })
 
   return (
     <div className="pb-6">
@@ -98,7 +97,7 @@ export default async function SearchPage({
             </p>
             <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
               {items.map((item) => (
-                <ItemCard key={item.id} item={item} href={`/items/${item.id}`} />
+                <ItemCard key={item.id} item={item} />
               ))}
             </div>
           </>

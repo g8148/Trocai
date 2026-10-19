@@ -67,7 +67,7 @@ export function BottomNav() {
                   <Link
                     href="/items/new"
                     aria-label="Emprestar um item"
-                    className="flex size-14 items-center justify-center rounded-full bg-brand text-paper shadow-overlay"
+                    className="-mt-4 flex size-14 items-center justify-center rounded-xl bg-brand text-paper shadow-overlay"
                   >
                     <Plus className="size-7" aria-hidden />
                   </Link>

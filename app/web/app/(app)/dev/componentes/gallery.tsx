@@ -32,6 +32,8 @@ function loan(overrides: Partial<LoanEntry>): LoanEntry {
     id: "loan",
     item: "item",
     item_name: "Furadeira de impacto Bosch 700 W",
+    item_cover: null,
+    item_owner_id: "u-marina",
     borrower: { id: "u-ana", username: "ana", first_name: "Ana", avatar: null },
     lender: {
       id: "u-marina",
@@ -139,6 +141,8 @@ const OWNER = {
   id: "u-marina",
   username: "marina",
   first_name: "Marina",
+  last_initial: "S",
+  city: "Joaçaba",
   avatar: null,
 }
 

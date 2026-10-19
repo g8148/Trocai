@@ -55,7 +55,9 @@ export interface ItemOwner {
   id: string
   username: string
   first_name: string
+  last_initial: string
   avatar: string | null
+  city: string
 }
 
 export interface ItemImage {
@@ -141,6 +143,8 @@ export interface LoanEntry {
   id: string
   item: string
   item_name: string | null
+  item_cover: string | null
+  item_owner_id: string
   borrower: ChatParticipant
   lender: ChatParticipant
   conversation: string | null
@@ -292,26 +296,28 @@ export async function getMe() {
   )
 }
 
-export async function getItems(
-  search?: string,
-  type?: "tool" | "service",
-  owner?: string,
-  condition?: string,
-  availability?: string,
-  segregation?: string,
-  nearby?: boolean,
-) {
-  const params = new URLSearchParams()
-  if (search) params.set("search", search)
-  if (type) params.set("type", type)
-  if (owner) params.set("owner", owner)
-  if (condition) params.set("condition", condition)
-  if (availability) params.set("availability", availability)
-  if (segregation) params.set("segregation", segregation)
-  if (nearby) params.set("nearby", "1")
+export type ItemQuery = {
+  search?: string
+  type?: "tool" | "service"
+  category?: string
+  subcategory?: string
+  owner?: string
+  condition?: string
+  availability?: string
+  segregation?: string
+  nearby?: boolean
+  within?: boolean
+}
 
-  const query = params.toString()
-  const path = `/api/items/${query ? `?${query}` : ""}`
+export async function getItems(query: ItemQuery = {}) {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(query)) {
+    if (value === undefined || value === "" || value === false) continue
+    params.set(key, value === true ? "1" : String(value))
+  }
+
+  const qs = params.toString()
+  const path = `/api/items/${qs ? `?${qs}` : ""}`
   const response = await safeRequest<ApiListResponse<ItemSummary>>(
     () => apiRequest<ApiListResponse<ItemSummary>>(path),
     { count: 0, next: null, previous: null, results: [] }

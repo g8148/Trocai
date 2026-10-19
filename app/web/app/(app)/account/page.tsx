@@ -41,7 +41,7 @@ export default async function AccountPage() {
   if (!user) return null
 
   const [ownItems, categories, receivedReviews] = await Promise.all([
-    getItems(undefined, undefined, "me"),
+    getItems({ owner: "me" }),
     getCategories(),
     getReviews({ reviewed_user: user.id }),
   ])

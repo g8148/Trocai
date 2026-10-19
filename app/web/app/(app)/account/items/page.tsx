@@ -16,7 +16,7 @@ export default async function AccountItemsPage() {
   if (!user) return null
 
   const [ownItems, categories] = await Promise.all([
-    getItems(undefined, undefined, "me"),
+    getItems({ owner: "me" }),
     getCategories(),
   ])
 
