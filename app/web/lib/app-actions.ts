@@ -145,20 +145,13 @@ export async function createReviewAction(data: {
   }
 }
 
-export async function createReportAction(data: {
-  target_type: "usuario" | "item" | "emprestimo"
-  target_user?: string
-  target_item?: string
-  target_loan?: string
-  reason: string
-  description: string
-}) {
+// FormData: target_type, target_user|target_item|target_loan, reason,
+// description e, opcional, o arquivo "evidence".
+export async function createReportAction(form: FormData) {
   try {
-    await apiRequest("/api/reports/", {
-      method: "POST",
-      body: data,
-    })
-    revalidatePath("/account")
+    const evidence = form.get("evidence")
+    if (evidence instanceof File && evidence.size === 0) form.delete("evidence")
+    await apiRequest("/api/reports/", { method: "POST", body: form })
     return { ok: true }
   } catch (error) {
     return {
@@ -430,6 +423,24 @@ export async function changePasswordAction(data: {
 
 export async function countItemsAction(query: ItemQuery): Promise<number> {
   return (await getItems(query)).length
+}
+
+export async function confirmPasswordResetAction(data: {
+  uid: string
+  token: string
+  new_password1: string
+  new_password2: string
+}) {
+  try {
+    await apiRequest("/api/auth/password/reset/confirm/", { method: "POST", auth: false, body: data })
+    return { ok: true, fieldErrors: {} as Record<string, string> }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Não foi possível trocar a senha.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
+    }
+  }
 }
 
 export async function fetchApiHealthAction() {

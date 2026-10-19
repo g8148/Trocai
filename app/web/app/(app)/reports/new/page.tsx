@@ -1,56 +1,72 @@
-import { ShieldAlert } from "lucide-react"
+import { Flag } from "lucide-react"
 
-import { ReportForm, type ReportTargets } from "@/components/forms/report-form"
+import { ReportForm, type ReportTarget } from "@/components/forms/report-form"
+import { EmptyState } from "@/components/trocai/empty-state"
+import { getItem, getLoan, getPublicUser } from "@/lib/api"
+import { firstNameWithInitial } from "@/lib/format"
+
+export const metadata = { title: "Denunciar" }
+
+async function resolveTarget(
+  params: Record<string, string | undefined>
+): Promise<[ReportTarget, string] | null> {
+  if (params.item) {
+    const item = await getItem(params.item)
+    return item
+      ? [{ kind: "item", id: item.id, label: item.name }, `/items/${item.id}`]
+      : null
+  }
+  if (params.loan) {
+    const loan = await getLoan(params.loan)
+    return loan
+      ? [
+          { kind: "loan", id: loan.id, label: `Troca de ${loan.item_name}` },
+          `/loans/${loan.id}`,
+        ]
+      : null
+  }
+  if (params.user) {
+    const user = await getPublicUser(params.user)
+    return user
+      ? [
+          {
+            kind: "user",
+            id: user.id,
+            label: firstNameWithInitial(user.first_name, user.last_initial),
+          },
+          `/users/${user.id}`,
+        ]
+      : null
+  }
+  return null
+}
 
 export default async function NewReportPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    targetItem?: string
-    targetUser?: string
-    targetLoan?: string
-    itemName?: string
-    userName?: string
-    loanLabel?: string
-  }>
+  searchParams: Promise<Record<string, string | undefined>>
 }) {
-  const sp = await searchParams
-
-  const targets: ReportTargets = {
-    item: sp.targetItem
-      ? { id: sp.targetItem, label: sp.itemName ?? "Item" }
-      : null,
-    user: sp.targetUser
-      ? { id: sp.targetUser, label: sp.userName ?? "Usuário" }
-      : null,
-    loan: sp.targetLoan
-      ? { id: sp.targetLoan, label: sp.loanLabel ?? "Empréstimo" }
-      : null,
-  }
-
+  const resolved = await resolveTarget(await searchParams)
   return (
-    <div className="pb-16 pt-8">
-      <div className="mx-auto max-w-2xl px-4 lg:px-0">
-        <div className="mb-8 space-y-3">
-          <div className="inline-flex items-center gap-2 rounded-full border border-red-500/15 bg-red-50 px-3 py-1">
-            <ShieldAlert className="h-3.5 w-3.5 text-red-500" />
-            <span className="text-xs font-medium text-red-500">
-              Central de denúncias
-            </span>
-          </div>
-          <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.04em] text-[#182034] lg:text-[2.5rem]">
-            Reportar um
-            <br />
-            problema
-          </h1>
-          <p className="text-[#5d6678]">
-            Algo fora do lugar? Conte o que aconteceu e nossa equipe analisa cada
-            caso com cuidado e sigilo.
-          </p>
-        </div>
-
-        <ReportForm targets={targets} />
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-6 px-4 py-5 lg:px-0 lg:py-10">
+      <div className="flex flex-col gap-2">
+        <h1 className="text-3xl font-extrabold tracking-tight text-ink">
+          Denunciar um problema
+        </h1>
+        <p className="text-base text-ink-2">
+          A equipe analisa cada caso com cuidado e sigilo.
+        </p>
       </div>
+      {resolved ? (
+        <ReportForm target={resolved[0]} back={resolved[1]} />
+      ) : (
+        <EmptyState
+          icon={Flag}
+          title="Comece pela página certa"
+          description="Use “Denunciar” no item, no perfil ou na troca para sabermos do que se trata."
+          action={{ label: "Voltar ao início", href: "/" }}
+        />
+      )}
     </div>
   )
 }

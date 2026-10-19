@@ -4,6 +4,10 @@ import Link from "next/link"
 import { useState } from "react"
 import { Send, Mail, MessageSquare } from "lucide-react"
 
+import { buttonVariants } from "@/components/ui/button"
+import { fieldClasses } from "@/components/ui/input"
+import { cn } from "@/lib/utils"
+
 const CONTACT_EMAIL = "help.trocai@gmail.com"
 
 export default function ContatoPage() {
@@ -22,22 +26,22 @@ export default function ContatoPage() {
   const filled = nome && email && assunto && mensagem
 
   return (
-    <div className="pb-16 pt-8">
+    <div className="pt-8 pb-16">
       <div className="mx-auto max-w-2xl px-4 lg:px-0">
         {/* Hero */}
         <div className="mb-8 space-y-3 pt-4">
-          <div className="inline-flex items-center gap-2 rounded-full border border-[#ff8b2c]/20 bg-[#fff5ec] px-3 py-1">
-            <MessageSquare className="h-3.5 w-3.5 text-[#ff8b2c]" />
-            <span className="text-xs font-medium text-[#ff8b2c]">
+          <div className="inline-flex items-center gap-2 rounded-full bg-brand-soft px-3 py-1">
+            <MessageSquare className="size-4 text-brand" aria-hidden />
+            <span className="text-sm font-semibold text-brand">
               Fale com a equipe
             </span>
           </div>
-          <h1 className="text-[2rem] leading-[1.1] font-semibold tracking-[-0.04em] text-[#182034] lg:text-[2.5rem]">
+          <h1 className="text-3xl font-extrabold tracking-tight text-ink lg:text-4xl">
             Tem alguma dúvida
             <br />
             ou sugestão?
           </h1>
-          <p className="text-[#5d6678]">
+          <p className="text-ink-2">
             Preencha o formulário e abriremos um e-mail para você enviar direto.
           </p>
         </div>
@@ -45,13 +49,13 @@ export default function ContatoPage() {
         {/* Card do formulário */}
         <form
           onSubmit={handleSubmit}
-          className="space-y-4 rounded-[24px] border border-black/5 bg-white p-6 shadow-[0_14px_40px_rgba(17,24,39,0.07)] lg:p-8"
+          className="space-y-4 rounded-xl border border-line bg-paper p-6 lg:p-8"
         >
           {/* Nome + Email */}
           <div className="grid gap-4 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label
-                className="text-sm font-medium text-[#182034]"
+                className="text-base font-semibold text-ink"
                 htmlFor="nome"
               >
                 Nome
@@ -63,12 +67,12 @@ export default function ContatoPage() {
                 value={nome}
                 onChange={(e) => setNome(e.target.value)}
                 placeholder="Seu nome completo"
-                className="h-11 w-full rounded-xl border border-black/10 bg-[#fafafa] px-3 text-sm text-[#182034] transition outline-none placeholder:text-[#9aa3b2] focus:border-[#182034] focus:bg-white"
+                className={cn(fieldClasses, "h-14")}
               />
             </div>
             <div className="space-y-1.5">
               <label
-                className="text-sm font-medium text-[#182034]"
+                className="text-base font-semibold text-ink"
                 htmlFor="email"
               >
                 E-mail
@@ -80,7 +84,7 @@ export default function ContatoPage() {
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="seu@email.com"
-                className="h-11 w-full rounded-xl border border-black/10 bg-[#fafafa] px-3 text-sm text-[#182034] transition outline-none placeholder:text-[#9aa3b2] focus:border-[#182034] focus:bg-white"
+                className={cn(fieldClasses, "h-14")}
               />
             </div>
           </div>
@@ -88,7 +92,7 @@ export default function ContatoPage() {
           {/* Assunto */}
           <div className="space-y-1.5">
             <label
-              className="text-sm font-medium text-[#182034]"
+              className="text-base font-semibold text-ink"
               htmlFor="assunto"
             >
               Assunto
@@ -100,14 +104,14 @@ export default function ContatoPage() {
               value={assunto}
               onChange={(e) => setAssunto(e.target.value)}
               placeholder="Sobre o que você quer falar?"
-              className="h-11 w-full rounded-xl border border-black/10 bg-[#fafafa] px-3 text-sm text-[#182034] transition outline-none placeholder:text-[#9aa3b2] focus:border-[#182034] focus:bg-white"
+              className={cn(fieldClasses, "h-14")}
             />
           </div>
 
           {/* Mensagem */}
           <div className="space-y-1.5">
             <label
-              className="text-sm font-medium text-[#182034]"
+              className="text-base font-semibold text-ink"
               htmlFor="mensagem"
             >
               Mensagem
@@ -119,27 +123,27 @@ export default function ContatoPage() {
               value={mensagem}
               onChange={(e) => setMensagem(e.target.value)}
               placeholder="Descreva sua dúvida ou sugestão..."
-              className="w-full resize-none rounded-xl border border-black/10 bg-[#fafafa] px-3 py-3 text-sm text-[#182034] transition outline-none placeholder:text-[#9aa3b2] focus:border-[#182034] focus:bg-white"
+              className={cn(fieldClasses, "min-h-32 resize-none py-3")}
             />
           </div>
 
           <button
             type="submit"
             disabled={!filled}
-            className="flex h-12 w-full items-center justify-center gap-2 rounded-2xl bg-[#10182c] text-sm font-semibold text-white transition hover:bg-[#182034] active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+            className={cn(buttonVariants({ size: "lg" }), "w-full")}
           >
-            <Send className="h-4 w-4" />
+            <Send aria-hidden />
             Abrir no e-mail
           </button>
         </form>
 
         {/* Contato direto */}
-        <div className="mt-6 flex items-center justify-center gap-2 text-sm text-[#5d6678]">
-          <Mail className="h-4 w-4 shrink-0" />
+        <div className="mt-6 flex items-center justify-center gap-2 text-sm text-ink-2">
+          <Mail className="size-4 shrink-0" aria-hidden />
           <span>Ou escreva diretamente para</span>
           <a
             href={`mailto:${CONTACT_EMAIL}`}
-            className="font-medium text-[#182034] underline-offset-2 hover:underline"
+            className="font-medium text-ink underline-offset-2 hover:underline"
           >
             {CONTACT_EMAIL}
           </a>

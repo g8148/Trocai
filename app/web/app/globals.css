@@ -25,6 +25,8 @@
   --login-bg: #eef0ec;
   --login-card: #fffdf8;
   --login-dot: #d9ddd6;
+  --login-line: #d9dcd3;
+  --login-ink: #3c424a;
 
   --status-pending-bg: #fff1e0;
   --status-pending-fg: #8a3b00;
@@ -102,6 +104,8 @@
   --text-3xl--line-height: 2.375rem;
   --text-4xl: 2.75rem;
   --text-4xl--line-height: 3.125rem;
+  --text-5xl: 5rem;
+  --text-5xl--line-height: 1;
 
   --radius-sm: 0.625rem;
   --radius-md: 0.75rem;
@@ -136,6 +140,8 @@
   --color-star: var(--star);
   --color-login-bg: var(--login-bg);
   --color-login-card: var(--login-card);
+  --color-login-line: var(--login-line);
+  --color-login-ink: var(--login-ink);
   --color-scrim: var(--scrim);
 
   --color-status-pending-bg: var(--status-pending-bg);

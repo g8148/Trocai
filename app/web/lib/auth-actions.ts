@@ -19,7 +19,8 @@ type LoginResponse = {
 
 type FieldErrors = Record<string, string[] | string>
 
-async function setAuthCookies(access: string, refresh: string, user: AuthUser) {
+// Sem "Continuar conectado" a sessão some quando o navegador fecha.
+async function setAuthCookies(access: string, refresh: string, user: AuthUser, remember = true) {
   const store = await cookies()
 
   store.set("trocai_access", access, {
@@ -32,14 +33,14 @@ async function setAuthCookies(access: string, refresh: string, user: AuthUser) {
   store.set("trocai_refresh", refresh, {
     httpOnly: true,
     sameSite: "lax",
-    maxAge: REFRESH_MAX_AGE,
+    maxAge: remember ? REFRESH_MAX_AGE : undefined,
     path: "/",
   })
 
   store.set("trocai_user", JSON.stringify(user), {
     httpOnly: true,
     sameSite: "lax",
-    maxAge: REFRESH_MAX_AGE,
+    maxAge: remember ? REFRESH_MAX_AGE : undefined,
     path: "/",
   })
 }
@@ -74,6 +75,7 @@ function getAuthErrorMessage(body: Record<string, string[] | string> | null) {
 export async function loginAction(data: {
   login: string
   password: string
+  remember?: boolean
 }): Promise<{ error?: string }> {
   const login = typeof data.login === "string" ? data.login.trim() : ""
   const password = typeof data.password === "string" ? data.password : ""
@@ -109,7 +111,7 @@ export async function loginAction(data: {
     return { error: "A API respondeu sem os dados esperados de autenticação." }
   }
 
-  await setAuthCookies(body.access, body.refresh, body.user)
+  await setAuthCookies(body.access, body.refresh, body.user, data.remember ?? true)
   return {}
 }
 

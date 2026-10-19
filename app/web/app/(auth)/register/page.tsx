@@ -1,11 +1,14 @@
+import { Ficha } from "@/components/auth/ficha"
 import { RegisterFlow } from "@/components/forms/register-flow"
+
+export const metadata = { title: "Criar conta" }
 
 export default function RegisterPage() {
   return (
-    <div className="flex min-h-svh items-center justify-center bg-white px-6 py-10">
-      <div className="w-full max-w-md">
+    <Ficha label="CADASTRO DO VIZINHO">
+      <div className="pt-4">
         <RegisterFlow />
       </div>
-    </div>
+    </Ficha>
   )
 }

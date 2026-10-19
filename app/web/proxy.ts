@@ -4,7 +4,7 @@ import type { NextRequest } from "next/server"
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 const ACCESS_MAX_AGE = 30 * 60
 
-const AUTH_ONLY = ["/login", "/register", "/forgot-password"]
+const AUTH_ONLY = ["/login", "/register", "/forgot-password", "/reset-password"]
 const PROTECTED_PREFIXES = [
   "/search",
   "/items",
