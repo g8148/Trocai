@@ -10,10 +10,12 @@ import {
   getMe,
   getMessages,
   getBadges,
+  getItems,
   getLoan,
   getNotifications,
   type AppUser,
   type Badges,
+  type ItemQuery,
   type ItemSummary,
   type LoanEntry,
   type NotificationEntry,
@@ -423,6 +425,10 @@ export async function changePasswordAction(data: {
       fieldErrors: error instanceof ApiError ? error.fields : {},
     }
   }
+}
+
+export async function countItemsAction(query: ItemQuery): Promise<number> {
+  return (await getItems(query)).length
 }
 
 export async function fetchApiHealthAction() {

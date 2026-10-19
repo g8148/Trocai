@@ -1,117 +1,91 @@
-import Link from "next/link"
+import { SearchX } from "lucide-react"
 
-import { getItems } from "@/lib/api"
+import { SearchHero } from "@/components/home/search-hero"
+import { ActiveFilters } from "@/components/search/active-filters"
+import { FiltersSheet } from "@/components/search/filters-sheet"
+import {
+  buildHref,
+  FILTER_KEYS,
+  toQuery,
+  type Filters,
+} from "@/components/search/search-params"
+import { EmptyState } from "@/components/trocai/empty-state"
 import { ItemCard } from "@/components/trocai/item-card"
-import { FilterDrawer } from "@/components/filter-drawer"
+import { getCategories, getItems, getMe } from "@/lib/api"
+import { AVAILABILITY_LABEL, CONDITION_LABEL } from "@/lib/labels"
+
+export const metadata = { title: "Buscar" }
 
 export default async function SearchPage({
   searchParams,
 }: {
-  searchParams: Promise<{
-    q?: string
-    type?: string
-    condition?: string
-    availability?: string
-    segregation?: string
-  }>
+  searchParams: Promise<Record<string, string | string[] | undefined>>
 }) {
-  const {
-    q = "",
-    type,
-    condition,
-    availability,
-    segregation,
-  } = await searchParams
+  const params = await searchParams
+  const pick = (key: string) =>
+    typeof params[key] === "string" ? (params[key] as string) : undefined
+  const q = pick("q")?.trim() ?? ""
+  const filters: Filters = Object.fromEntries(
+    FILTER_KEYS.map((key) => [key, pick(key)]).filter(([, value]) => value)
+  )
 
-  const items = await getItems({
-    search: q,
-    type: type === "tool" || type === "service" ? type : undefined,
-    condition,
-    availability,
-    segregation,
-    nearby: true,
-  })
+  const [me, categories] = await Promise.all([getMe(), getCategories()])
+  const nearby = Boolean(me?.latitude && me?.longitude)
+  const items = await getItems(toQuery(q, filters, nearby))
+
+  const category = categories.find((entry) => entry.id === filters.category)
+  const labels: Partial<Record<string, string>> = {
+    type: filters.type === "service" ? "Serviços" : "Ferramentas",
+    category: category?.name,
+    subcategory: category?.subcategories.find(
+      (entry) => entry.id === filters.subcategory
+    )?.name,
+    condition: filters.condition
+      ? CONDITION_LABEL[filters.condition]
+      : undefined,
+    availability: filters.availability
+      ? AVAILABILITY_LABEL[filters.availability]
+      : undefined,
+    within: "Só dentro da minha distância",
+  }
+  const activeCount = FILTER_KEYS.filter((key) => filters[key]).length
 
   return (
-    <div className="pb-6">
-      <div className="space-y-3 px-4 pt-4 pb-4 lg:pt-2">
-        {/* Input — só mobile (desktop usa o header) */}
-        <form className="lg:hidden">
-          <input
-            name="q"
-            defaultValue={q}
-            placeholder="Buscar itens..."
-            autoFocus
-            className="h-11 w-full rounded-2xl border border-black/10 bg-[#ebebea] px-4 text-sm text-[#182034] transition outline-none placeholder:text-[#8a92a3] focus:border-[#2fb1c2] focus:bg-white"
-          />
-          <button type="submit" hidden />
-        </form>
-
-        {/* Tipo + Filtros — linha única sem wrap */}
-        <div className="flex items-center gap-2">
-          {(
-            [
-              ["", "Todos"],
-              ["tool", "Ferramentas"],
-              ["service", "Serviços"],
-            ] as const
-          ).map(([value, label]) => {
-            const active = (type ?? "") === value
-            const params = new URLSearchParams()
-            if (q) params.set("q", q)
-            if (value) params.set("type", value)
-            if (condition) params.set("condition", condition)
-            if (availability) params.set("availability", availability)
-            if (segregation) params.set("segregation", segregation)
-            return (
-              <Link
-                key={label}
-                href={`/search?${params.toString()}`}
-                className={`shrink-0 rounded-full border px-3 py-1.5 text-xs font-medium transition ${
-                  active
-                    ? "border-[#0d1424] bg-[#0d1424] text-white"
-                    : "border-black/10 bg-white text-[#5d6678] hover:border-black/20"
-                }`}
-              >
-                {label}
-              </Link>
-            )
-          })}
-
-          <div className="ml-auto lg:hidden">
-            <FilterDrawer
-              currentFilters={{ condition, availability, segregation }}
-              resultCount={items.length}
-              baseParams={{ q, type }}
-            />
-          </div>
+    <div className="flex flex-col gap-5 px-4 py-4 lg:px-0 lg:py-10">
+      <h1 className="text-2xl font-extrabold tracking-tight text-ink lg:text-3xl">
+        {q ? `Resultados para “${q}”` : "Buscar"}
+      </h1>
+      <SearchHero defaultValue={q} />
+      <div className="flex flex-wrap items-center gap-3">
+        <FiltersSheet
+          q={q}
+          filters={filters}
+          categories={categories}
+          nearby={nearby}
+          activeCount={activeCount}
+        />
+        <p className="text-base text-ink-2" aria-live="polite">
+          {items.length === 1 ? "1 item" : `${items.length} itens`}
+        </p>
+      </div>
+      <ActiveFilters q={q} filters={filters} labels={labels} />
+      {items.length > 0 ? (
+        <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
+          {items.map((item) => (
+            <ItemCard key={item.id} item={item} />
+          ))}
         </div>
-      </div>
-
-      {/* Resultados */}
-      <div className="px-4 lg:px-0">
-        {items.length > 0 ? (
-          <>
-            <p className="mb-3 text-xs text-[#8a92a3]">
-              {items.length} {items.length === 1 ? "resultado encontrado" : "resultados encontrados"}
-            </p>
-            <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
-              {items.map((item) => (
-                <ItemCard key={item.id} item={item} />
-              ))}
-            </div>
-          </>
-        ) : (
-          <div className="rounded-2xl border border-dashed border-black/10 bg-[#efeeec] p-12 text-center text-sm text-[#5d6678]">
-            <p className="text-base font-medium text-[#182034]">
-              Nenhum resultado encontrado
-            </p>
-            <p className="mt-1">
-              Tente buscar por outro termo ou ajustar os filtros.
-            </p>
-          </div>
-        )}
-      </div>
+      ) : (
+        <EmptyState
+          icon={SearchX}
+          title="Nada encontrado com esses filtros"
+          action={
+            activeCount || q
+              ? { label: "Limpar filtros", href: buildHref("", {}) }
+              : undefined
+          }
+        />
+      )}
     </div>
   )
 }
