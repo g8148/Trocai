@@ -36,3 +36,12 @@ class ChatMessagesTests(APITestCase):
         response = self.client.get(self.url)
 
         self.assertNotIn('username', self._messages(response)[0]['sender'])
+
+    def test_get_conversation_non_participant_returns_404(self):
+        # Como nas trocas: quem não participa não descobre nem que ela existe.
+        rita = User.objects.create_user(username='rita', email='rita@x.com', password='senha123', cpf='111.000.000-03')
+        self.client.force_authenticate(user=rita)
+
+        response = self.client.get(f'/api/chat/{self.conversation.id}/')
+
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)

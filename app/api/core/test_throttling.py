@@ -56,3 +56,69 @@ class ProxiedClientIpThrottleTests(APITestCase):
         self._post('não é ip')
         self._post('também não')
         self.assertEqual(self._post('nem isso'), 429)
+
+
+class DirectClientIpThrottleTests(APITestCase):
+    """Chamadas direto na API pública (pelo Cloudflare Tunnel, sem o Next)."""
+
+    url = '/api/auth/login/'
+
+    def setUp(self):
+        cache.clear()
+        patcher = mock.patch.object(
+            ProxiedAnonRateThrottle, 'THROTTLE_RATES', {'anon': '2/minute'}
+        )
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _post(self, **headers):
+        return self.client.post(self.url, {}, format='json', **headers).status_code
+
+    def test_anon_throttle_ignores_forged_forwarded_for_returns_429(self):
+        # X-Forwarded-For vem do cliente: trocar a cada pedido não pode
+        # render um limite novo.
+        self._post(HTTP_X_FORWARDED_FOR='1.1.1.1')
+        self._post(HTTP_X_FORWARDED_FOR='2.2.2.2')
+        self.assertEqual(self._post(HTTP_X_FORWARDED_FOR='3.3.3.3'), 429)
+
+    def test_anon_throttle_uses_cloudflare_ip_from_tunnel(self):
+        # O cloudflared roda na própria máquina (loopback) e o Cloudflare
+        # sobrescreve o CF-Connecting-IP: um visitante não gasta o do outro.
+        for _ in range(3):
+            last = self._post(HTTP_CF_CONNECTING_IP='198.51.100.1')
+        self.assertEqual(last, 429)
+        self.assertNotEqual(self._post(HTTP_CF_CONNECTING_IP='198.51.100.2'), 429)
+
+    def test_anon_throttle_ignores_cloudflare_header_from_outside(self):
+        remote = {'REMOTE_ADDR': '203.0.113.50'}
+        self._post(HTTP_CF_CONNECTING_IP='198.51.100.1', **remote)
+        self._post(HTTP_CF_CONNECTING_IP='198.51.100.2', **remote)
+        self.assertEqual(self._post(HTTP_CF_CONNECTING_IP='198.51.100.3', **remote), 429)
+
+    @override_settings(TROCAI_PROXY_TOKEN=TOKEN)
+    def test_anon_throttle_groups_ipv6_by_64(self):
+        headers = {'HTTP_X_TROCAI_PROXY_TOKEN': TOKEN}
+        self._post(HTTP_X_TROCAI_CLIENT_IP='2001:db8:1:2::1', **headers)
+        self._post(HTTP_X_TROCAI_CLIENT_IP='2001:db8:1:2::2', **headers)
+        self.assertEqual(
+            self._post(HTTP_X_TROCAI_CLIENT_IP='2001:db8:1:2:ffff::3', **headers), 429
+        )
+
+    @override_settings(TROCAI_PROXY_TOKEN=TOKEN)
+    def test_anon_throttle_rejects_scoped_ipv6(self):
+        headers = {'HTTP_X_TROCAI_PROXY_TOKEN': TOKEN}
+        self._post(HTTP_X_TROCAI_CLIENT_IP='fe80::1%a', **headers)
+        self._post(HTTP_X_TROCAI_CLIENT_IP='fe80::1%b', **headers)
+        self.assertEqual(self._post(HTTP_X_TROCAI_CLIENT_IP='fe80::1%c', **headers), 429)
+
+
+class ThrottleCacheTests(APITestCase):
+    def test_throttle_cache_is_shared_between_workers(self):
+        # LocMemCache é por processo: com 3 workers do gunicorn o limite
+        # valeria até 3 vezes o configurado.
+        from django.conf import settings
+
+        self.assertEqual(
+            settings.CACHES['default']['BACKEND'],
+            'django.core.cache.backends.db.DatabaseCache',
+        )

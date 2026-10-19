@@ -186,6 +186,7 @@ export async function logoutAction(): Promise<void> {
       headers: {
         "Content-Type": "application/json",
         Authorization: `Bearer ${access}`,
+        ...(await proxyHeaders()),
       },
       body: JSON.stringify({ refresh }),
     }).catch(() => {})

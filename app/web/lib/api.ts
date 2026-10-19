@@ -377,7 +377,7 @@ export async function getRecommended() {
 
 export async function getSimilarItems(id: string) {
   const response = await safeRequest<{ results: RecommendedItem[] }>(
-    () => apiRequest(`/api/items/${id}/similar/`),
+    () => apiRequest(`/api/items/${encodeURIComponent(id)}/similar/`),
     { results: [] }
   )
   return response.results
@@ -385,7 +385,9 @@ export async function getSimilarItems(id: string) {
 
 // Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
 export const getItem = cache((id: string) =>
-  nullOn404(() => apiRequest<ItemSummary>(`/api/items/${id}/`))
+  nullOn404(() =>
+    apiRequest<ItemSummary>(`/api/items/${encodeURIComponent(id)}/`)
+  )
 )
 
 export async function getCategories(type?: "tool" | "service") {
@@ -431,7 +433,9 @@ export async function getConversations() {
 
 // Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
 export const getConversation = cache((id: string) =>
-  nullOn404(() => apiRequest<ConversationEntry>(`/api/chat/${id}/`))
+  nullOn404(() =>
+    apiRequest<ConversationEntry>(`/api/chat/${encodeURIComponent(id)}/`)
+  )
 )
 
 // A conversa vem inteira (sem paginação), em ordem de envio.
@@ -497,10 +501,14 @@ export interface PublicUser {
 
 // Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
 export const getPublicUser = cache((id: string) =>
-  nullOn404(() => apiRequest<PublicUser>(`/api/accounts/${id}/`))
+  nullOn404(() =>
+    apiRequest<PublicUser>(`/api/accounts/${encodeURIComponent(id)}/`)
+  )
 )
 
 // Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
 export const getLoan = cache((id: string) =>
-  nullOn404(() => apiRequest<LoanEntry>(`/api/loans/${id}/`))
+  nullOn404(() =>
+    apiRequest<LoanEntry>(`/api/loans/${encodeURIComponent(id)}/`)
+  )
 )

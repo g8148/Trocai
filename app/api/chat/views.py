@@ -36,7 +36,14 @@ class ConversationListCreateView(generics.ListCreateAPIView):
 class ConversationDetailView(generics.RetrieveAPIView):
     serializer_class = ConversationSerializer
     permission_classes = [permissions.IsAuthenticated, IsParticipant]
-    queryset = Conversation.objects.prefetch_related("participants", "messages").select_related("item")
+
+    def get_queryset(self):
+        # Quem não participa recebe 404, não 403: nem a existência vaza.
+        return (
+            Conversation.objects.filter(participants=self.request.user)
+            .prefetch_related("participants", "messages")
+            .select_related("item")
+        )
 
 
 @extend_schema(tags=["Chat"])

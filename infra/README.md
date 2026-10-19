@@ -130,6 +130,12 @@ Cloudflare) e o limite de requisições anônimas (30/min: login, cadastro, nova
 senha) vale por visitante. Sem ele, todo mundo chega à API com o IP do próprio
 servidor e divide um único limite.
 
+O `CF-Connecting-IP` só é confiável porque o Next escuta apenas em
+`127.0.0.1:3002` (ver `infra/systemd/trocai-web.service`) e o único caminho até
+ele é o Cloudflare Tunnel. Quem já tinha o serviço instalado precisa copiar a
+unit de novo (passo 5) e trocar `localhost` por `127.0.0.1` no `service:` do
+`/etc/cloudflared/config.yml`, porque `localhost` pode resolver para `::1`.
+
 ### 5. Instalar os serviços do systemd
 
 ```bash

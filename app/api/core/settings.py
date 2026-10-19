@@ -181,6 +181,16 @@ REST_FRAMEWORK = {
     },
 }
 
+# Cache no próprio banco: os contadores do limite de requisições precisam ser
+# os mesmos para os 3 workers do gunicorn (o padrão, em memória, é por
+# processo). Criar a tabela: manage.py createcachetable (o deploy já roda).
+CACHES = {
+    "default": {
+        "BACKEND": "django.core.cache.backends.db.DatabaseCache",
+        "LOCATION": "django_cache",
+    }
+}
+
 # Token que o servidor do Next envia para a API acreditar no IP do visitante
 # (core.throttling). Vazio: o limite usa o IP da conexão, como antes.
 TROCAI_PROXY_TOKEN = config("TROCAI_PROXY_TOKEN", default="")

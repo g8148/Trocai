@@ -23,11 +23,11 @@ credentials-file: /etc/cloudflared/<TUNNEL_ID>.json
 ingress:
   # API Django (Gunicorn, servico trocai-api)
   - hostname: api-trocai.exemplo.dev
-    service: http://localhost:8000
+    service: http://127.0.0.1:8000
 
   # Frontend Next.js (servico trocai-web)
   - hostname: trocai.exemplo.dev
-    service: http://localhost:3002
+    service: http://127.0.0.1:3002
 
   # Regra final obrigatoria: tudo que nao casar acima retorna 404.
   - service: http_status:404
