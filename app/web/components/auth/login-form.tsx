@@ -7,6 +7,7 @@ import { useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { loginAction } from "@/lib/auth-actions"
+import { safeNext } from "@/lib/safe-next"
 import { cn } from "@/lib/utils"
 import { Ficha, FichaField, fichaInput } from "./ficha"
 
@@ -35,8 +36,7 @@ export function LoginForm() {
       setError(result.error)
       return
     }
-    // Só caminhos internos: evita redirecionar para outro site.
-    router.push(next?.startsWith("/") && !next.startsWith("//") ? next : "/")
+    router.push(safeNext(next, window.location.origin))
     router.refresh()
   }
 

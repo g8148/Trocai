@@ -4,9 +4,11 @@ import { createActionRunner } from "@/lib/action-runner"
 
 function setup(result: { ok: boolean; error?: string }, online = true) {
   let resolve: () => void = () => {}
-  const action = vi.fn(
-    (..._args: unknown[]) =>
-      new Promise<{ ok: boolean; error?: string }>((done) => {
+  const action = vi.fn<
+    (...args: unknown[]) => Promise<{ ok: boolean; error?: string }>
+  >(
+    () =>
+      new Promise((done) => {
         resolve = () => done(result)
       })
   )

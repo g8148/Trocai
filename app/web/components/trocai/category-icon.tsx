@@ -7,19 +7,31 @@ import {
   type LucideProps,
 } from "lucide-react"
 
-export function categoryIconFor(name: string | null | undefined) {
+type CategoryKind = "electric" | "manual" | "garden" | "paint" | "other"
+
+function categoryKind(name: string | null | undefined): CategoryKind {
   const value = (name ?? "").toLowerCase()
-  if (value.includes("elétric") || value.includes("eletric")) return Zap
-  if (value.includes("manua")) return Hammer
-  if (value.includes("jardi")) return Flower2
-  if (value.includes("pint")) return PaintRoller
-  return Wrench
+  if (value.includes("elétric") || value.includes("eletric")) return "electric"
+  if (value.includes("manua")) return "manual"
+  if (value.includes("jardi")) return "garden"
+  if (value.includes("pint")) return "paint"
+  return "other"
 }
 
 export function CategoryIcon({
   name,
   ...props
 }: { name: string | null | undefined } & LucideProps) {
-  const Icon = categoryIconFor(name)
-  return <Icon aria-hidden {...props} />
+  switch (categoryKind(name)) {
+    case "electric":
+      return <Zap aria-hidden {...props} />
+    case "manual":
+      return <Hammer aria-hidden {...props} />
+    case "garden":
+      return <Flower2 aria-hidden {...props} />
+    case "paint":
+      return <PaintRoller aria-hidden {...props} />
+    default:
+      return <Wrench aria-hidden {...props} />
+  }
 }

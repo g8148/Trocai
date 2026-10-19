@@ -1,11 +1,6 @@
 "use client"
 
-import {
-  ArrowDownToLine,
-  ArrowUpFromLine,
-  ChevronDown,
-  MessageCircle,
-} from "lucide-react"
+import { ChevronDown, MessageCircle } from "lucide-react"
 import Link from "next/link"
 import { useSelectedLayoutSegment } from "next/navigation"
 import { useState } from "react"

@@ -85,7 +85,6 @@ export function FiltersSheet({
   useEffect(() => {
     if (!open) return
     let alive = true
-    setCount(null)
     const timer = window.setTimeout(async () => {
       try {
         const total = await countItemsAction(toQuery(q, draft, nearby))
@@ -100,12 +99,14 @@ export function FiltersSheet({
     }
   }, [open, draft, q, nearby])
 
-  const set = (key: FilterKey) => (value: string | undefined) =>
+  const set = (key: FilterKey) => (value: string | undefined) => {
+    setCount(null)
     setDraft((current) => {
       const next = { ...current, [key]: value }
       if (key === "category") next.subcategory = undefined
       return next
     })
+  }
 
   const category = categories.find((entry) => entry.id === draft.category)
 
@@ -115,6 +116,7 @@ export function FiltersSheet({
         variant="secondary"
         onClick={() => {
           setDraft(filters)
+          setCount(null)
           setOpen(true)
         }}
       >

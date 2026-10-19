@@ -20,7 +20,12 @@ type LoginResponse = {
 type FieldErrors = Record<string, string[] | string>
 
 // Sem "Continuar conectado" a sessão some quando o navegador fecha.
-async function setAuthCookies(access: string, refresh: string, user: AuthUser, remember = true) {
+async function setAuthCookies(
+  access: string,
+  refresh: string,
+  user: AuthUser,
+  remember = true
+) {
   const store = await cookies()
 
   store.set("trocai_access", access, {
@@ -111,7 +116,12 @@ export async function loginAction(data: {
     return { error: "A API respondeu sem os dados esperados de autenticação." }
   }
 
-  await setAuthCookies(body.access, body.refresh, body.user, data.remember ?? true)
+  await setAuthCookies(
+    body.access,
+    body.refresh,
+    body.user,
+    data.remember ?? true
+  )
   return {}
 }
 

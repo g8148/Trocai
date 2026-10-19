@@ -2,7 +2,8 @@ import "server-only"
 
 import { getAccessToken, getCurrentUser, type AuthUser } from "./auth"
 
-export const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
+export const API_URL =
+  process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 
 export interface AppUser extends AuthUser {
   cpf: string
@@ -24,7 +25,10 @@ export interface AppUser extends AuthUser {
 
 // Só o que o cabeçalho precisa mostrar: o layout serializa estas props no
 // HTML de toda página, então nada além disso pode ir junto.
-export type HeaderUser = Pick<AppUser, "id" | "first_name" | "avatar" | "status">
+export type HeaderUser = Pick<
+  AppUser,
+  "id" | "first_name" | "avatar" | "status"
+>
 
 export interface Badges {
   notifications_unread: number
@@ -131,13 +135,7 @@ export interface ConversationEntry {
 }
 
 export type LoanAction =
-  | "approve"
-  | "reject"
-  | "pickup"
-  | "return"
-  | "review"
-  | "cancel"
-  | "dispute"
+  "approve" | "reject" | "pickup" | "return" | "review" | "cancel" | "dispute"
 
 export interface LoanEntry {
   id: string
@@ -234,7 +232,9 @@ export class ApiError extends Error {
     super(message)
     this.fields = {}
     if (detail && typeof detail === "object" && !Array.isArray(detail)) {
-      for (const [key, value] of Object.entries(detail as Record<string, unknown>)) {
+      for (const [key, value] of Object.entries(
+        detail as Record<string, unknown>
+      )) {
         const [first] = collectErrorMessages(value)
         if (first) this.fields[key] = first
       }
@@ -294,7 +294,7 @@ export async function apiRequest<T>(
   // Algumas respostas 200 vêm sem corpo (ex.: transições de empréstimo).
   // Ler como texto e só parsear se houver conteúdo evita "Unexpected end of JSON input".
   const text = await res.text()
-  return (text ? (JSON.parse(text) as T) : (null as T))
+  return text ? (JSON.parse(text) as T) : (null as T)
 }
 
 async function safeRequest<T>(request: () => Promise<T>, fallback: T) {
@@ -352,7 +352,9 @@ export async function getItem(id: string) {
 
 export async function getCategories(type?: "tool" | "service") {
   const query = type ? `?type=${type}` : ""
-  const response = await safeRequest<ApiListResponse<CategoryGroup> | CategoryGroup[]>(
+  const response = await safeRequest<
+    ApiListResponse<CategoryGroup> | CategoryGroup[]
+  >(
     () =>
       apiRequest<ApiListResponse<CategoryGroup> | CategoryGroup[]>(
         `/api/items/categories/${query}`
@@ -392,7 +394,10 @@ export async function getConversation(id: string) {
 
 export async function getMessages(conversationId: string) {
   const response = await safeRequest<ApiListResponse<MessageEntry>>(
-    () => apiRequest<ApiListResponse<MessageEntry>>(`/api/chat/${conversationId}/messages/`),
+    () =>
+      apiRequest<ApiListResponse<MessageEntry>>(
+        `/api/chat/${conversationId}/messages/`
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
@@ -417,17 +422,23 @@ export async function getReviews(params?: {
   if (params?.reviewer) query.set("reviewer", params.reviewer)
   const qs = query.toString()
   const response = await safeRequest<ApiListResponse<ReviewEntry>>(
-    () => apiRequest<ApiListResponse<ReviewEntry>>(`/api/reviews/${qs ? `?${qs}` : ""}`),
+    () =>
+      apiRequest<ApiListResponse<ReviewEntry>>(
+        `/api/reviews/${qs ? `?${qs}` : ""}`
+      ),
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
 }
 
 export async function getBadges() {
-  return safeRequest<Badges>(() => apiRequest<Badges>("/api/accounts/me/badges/"), {
-    notifications_unread: 0,
-    loans_action_needed: 0,
-  })
+  return safeRequest<Badges>(
+    () => apiRequest<Badges>("/api/accounts/me/badges/"),
+    {
+      notifications_unread: 0,
+      loans_action_needed: 0,
+    }
+  )
 }
 
 export interface PublicUser {
@@ -446,9 +457,15 @@ export interface PublicUser {
 }
 
 export async function getPublicUser(id: string) {
-  return safeRequest<PublicUser | null>(() => apiRequest<PublicUser>(`/api/accounts/${id}/`), null)
+  return safeRequest<PublicUser | null>(
+    () => apiRequest<PublicUser>(`/api/accounts/${id}/`),
+    null
+  )
 }
 
 export async function getLoan(id: string) {
-  return safeRequest<LoanEntry | null>(() => apiRequest<LoanEntry>(`/api/loans/${id}/`), null)
+  return safeRequest<LoanEntry | null>(
+    () => apiRequest<LoanEntry>(`/api/loans/${id}/`),
+    null
+  )
 }
