@@ -107,6 +107,8 @@
   --radius-md: 0.75rem;
   --radius-lg: 1rem;
   --radius-xl: 1.25rem;
+
+  --spacing-bottom-nav: calc(4.5rem + env(safe-area-inset-bottom));
 }
 
 @theme inline {

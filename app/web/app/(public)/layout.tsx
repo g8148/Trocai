@@ -1,7 +1,7 @@
 import Link from "next/link"
 
-import { AppLogo } from "@/components/app-logo"
 import { Footer } from "@/components/footer"
+import { Wordmark } from "@/components/trocai/wordmark"
 import { Button } from "@/components/ui/button"
 
 // Páginas institucionais: não consultam a sessão, então o HTML delas nunca
@@ -13,17 +13,21 @@ export default function PublicLayout({
 }) {
   return (
     <div className="relative flex min-h-svh flex-col">
-      <header className="border-b bg-background">
-        <div className="mx-auto flex h-14 max-w-[1180px] items-center justify-between px-4 lg:h-16 lg:px-6">
-          <Link href="/" className="shrink-0">
-            <AppLogo className="h-9 lg:h-10" />
+      <header className="border-b border-line bg-paper">
+        <div className="mx-auto flex h-16 max-w-295 items-center justify-between px-4 lg:h-18 lg:px-6">
+          <Link
+            href="/"
+            className="flex h-12 items-center"
+            aria-label="Trocai, início"
+          >
+            <Wordmark />
           </Link>
-          <Button asChild size="sm">
+          <Button asChild variant="secondary">
             <Link href="/login">Entrar</Link>
           </Button>
         </div>
       </header>
-      <main className="mx-auto w-full max-w-[1180px] flex-1 lg:px-6">
+      <main className="mx-auto w-full max-w-295 flex-1 lg:px-6">
         {children}
       </main>
       <Footer />

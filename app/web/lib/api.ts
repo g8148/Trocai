@@ -24,7 +24,12 @@ export interface AppUser extends AuthUser {
 
 // Só o que o cabeçalho precisa mostrar: o layout serializa estas props no
 // HTML de toda página, então nada além disso pode ir junto.
-export type HeaderUser = Pick<AppUser, "first_name" | "avatar" | "status">
+export type HeaderUser = Pick<AppUser, "id" | "first_name" | "avatar" | "status">
+
+export interface Badges {
+  notifications_unread: number
+  loans_action_needed: number
+}
 
 export interface ApiListResponse<T> {
   count: number
@@ -393,4 +398,11 @@ export async function getReviews(params?: {
     { count: 0, next: null, previous: null, results: [] }
   )
   return response.results
+}
+
+export async function getBadges() {
+  return safeRequest<Badges>(() => apiRequest<Badges>("/api/accounts/me/badges/"), {
+    notifications_unread: 0,
+    loans_action_needed: 0,
+  })
 }

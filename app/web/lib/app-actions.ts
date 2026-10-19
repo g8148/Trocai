@@ -8,8 +8,12 @@ import {
   API_URL,
   getMe,
   getMessages,
+  getBadges,
+  getNotifications,
   type AppUser,
+  type Badges,
   type ItemSummary,
+  type NotificationEntry,
   type MessageEntry,
 } from "./api"
 import { getAccessToken } from "./auth"
@@ -212,6 +216,27 @@ export async function markNotificationReadAction(id: string) {
   } catch {
     return { ok: false }
   }
+}
+
+export async function getBadgesAction(): Promise<Badges> {
+  return getBadges()
+}
+
+export async function getRecentNotificationsAction(): Promise<NotificationEntry[]> {
+  const notifications = await getNotifications()
+  return notifications.slice(0, 8)
+}
+
+// Até existir POST /read-all/ no backend, marca uma a uma as não lidas.
+export async function markAllNotificationsReadAction() {
+  const unread = (await getNotifications()).filter((notification) => !notification.is_read)
+  const results = await Promise.all(
+    unread.map((notification) => markNotificationReadAction(notification.id))
+  )
+  if (results.some((result) => !result.ok)) {
+    return { ok: false, error: "Não foi possível marcar todos como lidos." }
+  }
+  return { ok: true }
 }
 
 type ItemPayload = {

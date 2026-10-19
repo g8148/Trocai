@@ -1,62 +1,43 @@
+import { Plus } from "lucide-react"
 import Link from "next/link"
-import { Bell, MessageCircle, Search } from "lucide-react"
 
+import { BellMenu } from "@/components/shell/bell-menu"
+import { NavLinks } from "@/components/shell/nav-links"
+import { UserMenu } from "@/components/shell/user-menu"
+import { Wordmark } from "@/components/trocai/wordmark"
+import { Button } from "@/components/ui/button"
 import type { HeaderUser } from "@/lib/api"
-import { AppLogo } from "@/components/app-logo"
-import { AppNavSheetTrigger } from "@/components/app-nav-sheet"
-import { DesktopCategoryLinks } from "@/components/desktop-category-links"
-import { DesktopSearchBar } from "@/components/desktop-search-bar"
-import { DesktopUserMenu } from "@/components/desktop-user-menu"
 
+// Cabeçalho só do desktop; no celular cada tela traz o próprio topo.
 export function AppHeader({ user }: { user: HeaderUser | null }) {
   return (
-    <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/90">
-      <div className="mx-auto flex h-14 max-w-[1180px] items-center gap-3 px-4 lg:h-16 lg:px-6">
-        <div className="flex w-full items-center justify-between lg:hidden">
-          <div className="flex items-center gap-2">
-            <AppNavSheetTrigger user={user} />
-            <Link href="/" className="shrink-0">
-              <AppLogo className="h-9" />
+    <header className="sticky top-0 z-30 hidden border-b border-line bg-paper lg:block">
+      <div className="mx-auto flex h-18 max-w-295 items-center gap-2 px-6">
+        <Link
+          href="/"
+          className="mr-6 flex h-12 items-center"
+          aria-label="Trocai, início"
+        >
+          <Wordmark />
+        </Link>
+        <NavLinks />
+        <div className="ml-auto flex items-center gap-2">
+          <Button asChild>
+            <Link href="/items/new">
+              <Plus aria-hidden />
+              Emprestar um item
             </Link>
-          </div>
-
-          <Link
-            href="/search"
-            className="flex h-9 w-9 items-center justify-center rounded-full text-[#182034] transition hover:bg-muted"
-            aria-label="Buscar"
-          >
-            <Search size={18} />
-          </Link>
-        </div>
-
-        <div className="hidden w-full items-center gap-5 lg:flex">
-          <Link href="/" className="shrink-0">
-            <AppLogo className="h-10" />
-          </Link>
-
-          <DesktopCategoryLinks />
-
-          <div className="min-w-0 flex-1">
-            <DesktopSearchBar />
-          </div>
-
-          <div className="flex shrink-0 items-center gap-1">
-            <Link
-              href="/chat"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#182034] transition hover:bg-muted"
-              aria-label="Chat"
-            >
-              <MessageCircle size={18} />
-            </Link>
-            <Link
-              href="/notifications"
-              className="flex h-9 w-9 items-center justify-center rounded-full text-[#182034] transition hover:bg-muted"
-              aria-label="Notificações"
-            >
-              <Bell size={18} />
-            </Link>
-            <DesktopUserMenu user={user} />
-          </div>
+          </Button>
+          {user ? (
+            <>
+              <BellMenu />
+              <UserMenu user={user} />
+            </>
+          ) : (
+            <Button asChild variant="secondary">
+              <Link href="/login">Entrar</Link>
+            </Button>
+          )}
         </div>
       </div>
     </header>
