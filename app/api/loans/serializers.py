@@ -19,6 +19,8 @@ class LoanSerializer(serializers.ModelSerializer):
     lender = ParticipantSerializer(read_only=True)
     item_name = serializers.CharField(source="item.name", read_only=True)
     expected_return_date = serializers.DateTimeField(required=True)
+    item_cover = serializers.SerializerMethodField()
+    item_owner_id = serializers.UUIDField(source="item.owner_id", read_only=True)
     available_actions = serializers.SerializerMethodField()
     my_role = serializers.SerializerMethodField()
 
@@ -28,6 +30,8 @@ class LoanSerializer(serializers.ModelSerializer):
             "id",
             "item",
             "item_name",
+            "item_cover",
+            "item_owner_id",
             "borrower",
             "lender",
             "status",
@@ -57,6 +61,11 @@ class LoanSerializer(serializers.ModelSerializer):
     def _user(self):
         request = self.context.get("request")
         return getattr(request, "user", None)
+
+    def get_item_cover(self, obj) -> str | None:
+        images = list(obj.item.images.all())
+        cover = next((image for image in images if image.is_cover), None) or next(iter(images), None)
+        return cover.image if cover else None
 
     def get_available_actions(self, obj) -> list[str]:
         user = self._user()

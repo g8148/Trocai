@@ -9,9 +9,15 @@ User = get_user_model()
 
 
 class OwnerSerializer(serializers.ModelSerializer):
+    # Só a inicial do sobrenome: o perfil público nunca mostra o nome completo.
+    last_initial = serializers.SerializerMethodField()
+
     class Meta:
         model = User
-        fields = ["id", "username", "first_name", "avatar"]
+        fields = ["id", "username", "first_name", "last_initial", "avatar", "city"]
+
+    def get_last_initial(self, obj) -> str:
+        return (obj.last_name or "").strip()[:1].upper()
 
 
 class ItemImageSerializer(serializers.ModelSerializer):
@@ -124,7 +130,7 @@ class ItemSerializer(serializers.ModelSerializer):
     def get_review_count(self, obj):
         return getattr(obj, "num_reviews", 0)
 
-    # Preenchidos só na listagem com ?nearby=1; nos demais casos vêm null.
+    # Preenchidos na listagem com ?nearby=1 e no detalhe; null sem endereço.
     def get_distance_km(self, obj) -> float | None:
         info = self.context.get("proximity", {}).get(obj.id)
         return info["distance_km"] if info else None

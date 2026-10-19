@@ -283,6 +283,54 @@ class ItemNearbyTests(APITestCase):
 
         self.assertEqual(distances['A'], distances['B'])
 
+    def test_list_items_filters_by_category_returns_200(self):
+        other_category = Category.objects.create(name='Jardinagem', type='tool')
+        garden = SubCategory.objects.create(category=other_category, name='Roçadeira')
+        owner = self._user('herval', HERVAL_DOESTE)
+        self._item(owner, 'Furadeira')
+        Item.objects.create(owner=owner, name='Roçadeira', description='x', subcategory=garden)
+
+        by_category = self.client.get(f'/api/items/?category={other_category.id}')
+        by_subcategory = self.client.get(f'/api/items/?subcategory={self.subcategory.id}')
+
+        self.assertEqual(by_category.status_code, status.HTTP_200_OK)
+        self.assertEqual([r['name'] for r in by_category.data['results']], ['Roçadeira'])
+        self.assertEqual([r['name'] for r in by_subcategory.data['results']], ['Furadeira'])
+
+    def test_list_items_within_only_returns_items_in_radius(self):
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+
+        response = self.client.get('/api/items/?nearby=1&within=1')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual([r['name'] for r in response.data['results']], ['Perto'])
+
+    def test_item_detail_has_coarse_distance_returns_200(self):
+        owner = self._user('herval', HERVAL_DOESTE)
+        User.objects.filter(pk=owner.pk).update(last_name='Silva', city='Herval d\'Oeste')
+        item = self._item(owner, 'Perto')
+
+        response = self.client.get(f'/api/items/{item.id}/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        listed = {r['id']: r for r in self._nearby()}[str(item.id)]
+        self.assertEqual(response.data['distance_km'], listed['distance_km'])
+        self.assertTrue(response.data['within_radius'])
+        self.assertEqual(response.data['owner']['last_initial'], 'S')
+        self.assertEqual(response.data['owner']['city'], "Herval d'Oeste")
+        self.assertNotIn('last_name', response.data['owner'])
+
+    def test_item_detail_without_my_location_has_no_distance_returns_200(self):
+        item = self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+        self._update_me(latitude=None, longitude=None)
+
+        response = self.client.get(f'/api/items/{item.id}/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertIsNone(response.data['distance_km'])
+        self.assertIsNone(response.data['within_radius'])
+
     def test_nearby_nothing_in_radius_returns_closest_outside_radius(self):
         self._item(self._user('chapeco', CHAPECO), 'Longe')
         self._item(self._user('luzerna', LUZERNA), 'Menos longe')
@@ -436,3 +484,31 @@ class ItemPauseTests(APITestCase):
         self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_200_OK)
         self.client.force_authenticate(user=self.other)
         self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_404_NOT_FOUND)
+
+
+class SeedDemoTests(APITestCase):
+    def test_seed_demo_is_idempotent(self):
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        with override_settings(DEBUG=True):
+            call_command('seed_demo', stdout=StringIO())
+            counts = (User.objects.count(), Item.objects.count(), Loan.objects.count())
+            call_command('seed_demo', stdout=StringIO())
+
+        self.assertEqual((User.objects.count(), Item.objects.count(), Loan.objects.count()), counts)
+        self.assertEqual(counts[0], 4)
+        self.assertEqual(counts[1], 12)
+        statuses = set(Loan.objects.values_list('status', flat=True))
+        self.assertTrue({'pending', 'approved', 'in_progress', 'returned', 'overdue'} <= statuses)
+        self.assertTrue(User.objects.get(email='ana@demo.trocai').check_password('Trocai#2026'))
+
+    def test_seed_demo_without_debug_refuses(self):
+        from io import StringIO
+
+        from django.core.management import CommandError, call_command
+
+        with override_settings(DEBUG=False), self.assertRaises(CommandError):
+            call_command('seed_demo', stdout=StringIO())
+        self.assertEqual(User.objects.count(), 0)

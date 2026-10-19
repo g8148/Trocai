@@ -12,7 +12,7 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
 from .models import Category, Item
-from .ranking import rank_by_proximity
+from .ranking import proximity_for, rank_by_proximity
 from .serializers import CategorySerializer, ImageUploadSerializer, ItemSerializer
 
 logger = logging.getLogger(__name__)
@@ -29,6 +29,13 @@ def _annotate_item_rating(queryset):
         avg_item_rating=Avg("loans__reviews__item_rating", filter=ITEM_REVIEWS),
         num_reviews=Count("loans__reviews", filter=ITEM_REVIEWS),
     )
+
+
+def _uuid_or_none(value):
+    try:
+        return uuid.UUID(str(value)) if value else None
+    except ValueError:
+        return None
 
 
 class IsOwnerOrReadOnly(BasePermission):
@@ -80,6 +87,14 @@ class ItemListCreateView(generics.ListCreateAPIView):
         if category_type in {"tool", "service"}:
             queryset = queryset.filter(subcategory__category__type=category_type)
 
+        category_id = _uuid_or_none(p.get("category"))
+        if category_id:
+            queryset = queryset.filter(subcategory__category_id=category_id)
+
+        subcategory_id = _uuid_or_none(p.get("subcategory"))
+        if subcategory_id:
+            queryset = queryset.filter(subcategory_id=subcategory_id)
+
         if owner_id == "me" and self.request.user.is_authenticated:
             queryset = queryset.filter(owner=self.request.user)
         elif owner_id:
@@ -121,6 +136,9 @@ class ItemListCreateView(generics.ListCreateAPIView):
 
     def _order_by_proximity(self, queryset, user):
         ordered_ids, self.proximity = rank_by_proximity(queryset, user)
+        # within=1: só o que está dentro do raio de busca.
+        if self.request.query_params.get("within") in {"1", "true"}:
+            ordered_ids = [i for i in ordered_ids if self.proximity[i]["within_radius"]]
         if not ordered_ids:
             return queryset.none()
         position = Case(
@@ -153,6 +171,13 @@ class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
         return super().get_queryset().filter(
             Q(is_active=True) | Q(owner=self.request.user)
         )
+
+    def retrieve(self, request, *args, **kwargs):
+        instance = self.get_object()
+        info = proximity_for(instance, request.user)
+        context = self.get_serializer_context()
+        context["proximity"] = {instance.id: info} if info else {}
+        return Response(self.get_serializer_class()(instance, context=context).data)
 
     def update(self, request, *args, **kwargs):
         # A validação de pausa consulta os empréstimos do item; o lock na linha

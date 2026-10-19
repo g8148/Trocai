@@ -81,6 +81,33 @@ def coarse_distance_km(distance_km):
     return max(DISPLAY_STEP_KM, round(distance_km / DISPLAY_STEP_KM) * DISPLAY_STEP_KM)
 
 
+def _has_location(user):
+    return user.latitude is not None and user.longitude is not None
+
+
+def _proximity(user, owner_lat, owner_lon):
+    distance = haversine_km(
+        float(user.latitude),
+        float(user.longitude),
+        _snap(float(owner_lat)),
+        _snap(float(owner_lon)),
+    )
+    return distance, distance <= max(user.search_radius_km, 1)
+
+
+def proximity_for(item, user):
+    """Distância grosseira de um item para o usuário, como na listagem.
+
+    Devolve {"distance_km", "within_radius"} ou None quando falta endereço
+    de um dos dois ou quando o item é do próprio usuário.
+    """
+    owner = item.owner
+    if owner == user or not (_has_location(user) and _has_location(owner)):
+        return None
+    distance, within = _proximity(user, owner.latitude, owner.longitude)
+    return {"distance_km": coarse_distance_km(distance), "within_radius": within}
+
+
 def rank_by_proximity(queryset, user):
     """Ordena o queryset para o usuário e devolve (ids_ordenados, proximidade).
 
@@ -88,8 +115,6 @@ def rank_by_proximity(queryset, user):
     `proximidade` mapeia id do item → {"distance_km", "within_radius"}.
     Itens do próprio usuário e de donos sem coordenadas ficam de fora.
     """
-    u_lat = float(user.latitude)
-    u_lon = float(user.longitude)
     radius = max(user.search_radius_km, 1)
 
     rows = list(
@@ -109,13 +134,7 @@ def rank_by_proximity(queryset, user):
     ranked = []
     proximity = {}
     for row in rows:
-        distance = haversine_km(
-            u_lat,
-            u_lon,
-            _snap(float(row["owner__latitude"])),
-            _snap(float(row["owner__longitude"])),
-        )
-        within = distance <= radius
+        distance, within = _proximity(user, row["owner__latitude"], row["owner__longitude"])
         item_score = score(
             distance,
             radius,

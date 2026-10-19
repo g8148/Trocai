@@ -8,7 +8,7 @@ from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
-from items.models import Category, Item
+from items.models import Category, Item, ItemImage
 from chat.models import Conversation
 from chat.services import get_or_create_conversation
 from loans.models import Loan
@@ -483,3 +483,102 @@ class LoanSchemaTests(LoanTestBase):
         badges = schema['paths']['/api/accounts/me/badges/']['get']
         self.assertIn('UserBadges', str(badges['responses']))
         self.assertIn('loans_action_needed', components['UserBadges']['properties'])
+
+
+class LoanReservationTests(LoanTestBase):
+    """Reserva por período: pedir um item já emprestado para datas livres."""
+
+    def setUp(self):
+        super().setUp()
+        self.loan.delete()
+        now = timezone.now()
+        self.current = Loan.objects.create(
+            item=self.item_available, borrower=self.stranger, lender=self.lender,
+            status='approved', pickup_date=now + timedelta(days=2),
+            expected_return_date=now + timedelta(days=9),
+        )
+        Item.objects.filter(pk=self.item_available.pk).update(availability='borrowed')
+        self.client.force_authenticate(user=self.borrower)
+
+    def _request(self, item, start, end):
+        now = timezone.now()
+        return self.client.post(self.list_url, {
+            'item': str(item.id),
+            'pickup_date': (now + timedelta(days=start)).isoformat(),
+            'expected_return_date': (now + timedelta(days=end)).isoformat(),
+        }, format='json')
+
+    def test_create_loan_reservation_without_overlap_returns_201(self):
+        response = self._request(self.item_available, 12, 15)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.item_available.refresh_from_db()
+        self.assertEqual(self.item_available.availability, 'borrowed')
+
+    def test_create_loan_reservation_overlap_returns_400(self):
+        response = self._request(self.item_available, 5, 11)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Este item já está reservado nessas datas.', str(response.data))
+
+    def test_create_loan_borrowed_item_without_reservation_returns_400(self):
+        Item.objects.filter(pk=self.item_available.pk).update(allow_reservation=False)
+
+        response = self._request(self.item_available, 12, 15)
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('Item não disponível', str(response.data))
+
+    def test_create_loan_available_item_marks_reserved_returns_201(self):
+        response = self._request(self.item_unavailable_free(), 2, 4)
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Item.objects.get(pk=response.data['item']).availability, 'reserved')
+
+    def item_unavailable_free(self):
+        return Item.objects.create(owner=self.lender, name='Escada', description='x')
+
+    def test_cancel_with_other_open_loan_keeps_item_reserved(self):
+        item = self.item_unavailable_free()
+        first = self._request(item, 2, 4).data['id']
+        self.client.force_authenticate(user=self.stranger)
+        self._request(item, 6, 8)
+        self.client.force_authenticate(user=self.borrower)
+
+        response = self.client.post(f'/api/loans/{first}/cancel/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        item.refresh_from_db()
+        self.assertEqual(item.availability, 'reserved')
+
+    def test_return_with_reservation_waiting_keeps_item_reserved(self):
+        self._request(self.item_available, 12, 15)
+        Loan.objects.filter(pk=self.current.pk).update(status='in_progress')
+        self.client.force_authenticate(user=self.lender)
+
+        response = self.client.post(f'/api/loans/{self.current.id}/return/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.item_available.refresh_from_db()
+        self.assertEqual(self.item_available.availability, 'reserved')
+
+    def test_reject_last_open_loan_frees_item(self):
+        item = self.item_unavailable_free()
+        loan_id = self._request(item, 2, 4).data['id']
+        self.client.force_authenticate(user=self.lender)
+
+        self.client.post(f'/api/loans/{loan_id}/reject/')
+
+        item.refresh_from_db()
+        self.assertEqual(item.availability, 'available')
+
+    def test_loan_exposes_item_cover(self):
+        ItemImage.objects.create(item=self.item_available, image='https://exemplo.com/capa.png', is_cover=True)
+
+        response = self.client.get(f'/api/loans/{self.current.id}/')
+        self.client.force_authenticate(user=self.stranger)
+        response = self.client.get(f'/api/loans/{self.current.id}/')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.data['item_cover'], 'https://exemplo.com/capa.png')
+        self.assertEqual(str(response.data['item_owner_id']), str(self.lender.id))

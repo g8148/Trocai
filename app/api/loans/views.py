@@ -30,6 +30,33 @@ def _get_party_loan(request, pk):
     )
 
 
+OPEN_STATUSES = [
+    Loan.StatusChoices.PENDING,
+    Loan.StatusChoices.APPROVED,
+    Loan.StatusChoices.IN_PROGRESS,
+    Loan.StatusChoices.OVERDUE,
+    Loan.StatusChoices.DISPUTED,
+]
+
+
+def _release_item(item):
+    """Disponibilidade do item depois que um empréstimo dele foi encerrado.
+
+    Sobrando empréstimo em uso o item segue emprestado; sobrando só pedidos,
+    reservado; sem nada em aberto, volta a ficar disponível.
+    """
+    open_statuses = set(
+        item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False).values_list("status", flat=True)
+    )
+    if open_statuses - {Loan.StatusChoices.PENDING}:
+        item.availability = Item.AvailabilityChoices.BORROWED
+    elif open_statuses:
+        item.availability = Item.AvailabilityChoices.RESERVED
+    else:
+        item.availability = Item.AvailabilityChoices.AVAILABLE
+    item.save()
+
+
 def _notify(recipient, notification_type, title, message, loan):
     Notification.objects.create(
         recipient=recipient,
@@ -49,7 +76,11 @@ class LoanListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _parties_queryset(self.request.user).select_related("item", "borrower", "lender")
+        return (
+            _parties_queryset(self.request.user)
+            .select_related("item", "borrower", "lender")
+            .prefetch_related("item__images")
+        )
 
     def get_serializer_context(self):
         context = super().get_serializer_context()
@@ -73,16 +104,31 @@ class LoanListCreateView(generics.ListCreateAPIView):
         if item.is_deleted or not item.is_active:
             raise ValidationError("Item indisponível")
 
-        if item.availability != Item.AvailabilityChoices.AVAILABLE:
+        # Com reserva, dá para pedir um item já emprestado para datas livres.
+        if item.availability != Item.AvailabilityChoices.AVAILABLE and not (
+            item.allow_reservation and item.availability != Item.AvailabilityChoices.UNAVAILABLE
+        ):
             raise ValidationError("Item não disponível")
+
+        pickup = serializer.validated_data["pickup_date"]
+        expected = serializer.validated_data["expected_return_date"]
+        overlaps = item.loans.filter(
+            status__in=OPEN_STATUSES,
+            is_deleted=False,
+            pickup_date__lt=expected,
+            expected_return_date__gt=pickup,
+        ).exists()
+        if overlaps:
+            raise ValidationError("Este item já está reservado nessas datas.")
 
         loan = serializer.save(
             borrower=self.request.user,
             lender=item.owner,
             conversation=get_or_create_conversation(item, self.request.user, item.owner),
         )
-        item.availability = Item.AvailabilityChoices.RESERVED
-        item.save()
+        if item.availability == Item.AvailabilityChoices.AVAILABLE:
+            item.availability = Item.AvailabilityChoices.RESERVED
+            item.save()
 
         _notify(
             recipient=item.owner,
@@ -101,7 +147,9 @@ class LoanDetailView(generics.RetrieveAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _parties_queryset(self.request.user)
+        return _parties_queryset(self.request.user).select_related(
+            "item", "borrower", "lender"
+        ).prefetch_related("item__images")
 
 
 @extend_schema(tags=["Empréstimos"])
@@ -146,9 +194,8 @@ class LoanReturnView(APIView):
 
         loan.status = Loan.StatusChoices.RETURNED
         loan.actual_return_date = timezone.now()
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        _release_item(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -174,9 +221,8 @@ class LoanRejectView(APIView):
         check(loan, request.user, "reject")
 
         loan.status = Loan.StatusChoices.REJECTED
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        _release_item(loan.item)
 
         _notify(
             recipient=loan.borrower,
@@ -202,9 +248,8 @@ class LoanCancelView(APIView):
         check(loan, request.user, "cancel")
 
         loan.status = Loan.StatusChoices.CANCELLED
-        loan.item.availability = Item.AvailabilityChoices.AVAILABLE
-        loan.item.save()
         loan.save()
+        _release_item(loan.item)
 
         _notify(
             recipient=loan.lender,
