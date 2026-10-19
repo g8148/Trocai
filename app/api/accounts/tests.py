@@ -261,6 +261,43 @@ class BadgesTests(APITestCase):
         response = self.client.get(self.url)
         self.assertEqual(response.data, {'notifications_unread': 0, 'loans_action_needed': 0})
 
+    def _returned_loans(self, n, days_ago):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        from items.models import Item
+        from loans.models import Loan
+
+        returned_at = timezone.now() - timedelta(days=days_ago)
+        for i in range(n):
+            item = Item.objects.create(owner=self.lender, name=f'Devolvido {days_ago}-{i}', description='x')
+            Loan.objects.create(
+                item=item, borrower=self.borrower, lender=self.lender, status='returned',
+                pickup_date='2026-03-01T10:00:00Z', expected_return_date='2026-03-10T10:00:00Z',
+                actual_return_date=returned_at,
+            )
+
+    def test_badges_old_unreviewed_loan_does_not_count_returns_200(self):
+        # Avaliação esquecida há mais de 30 dias não deixa o contador aceso para sempre.
+        self._returned_loans(1, days_ago=40)
+        self._returned_loans(1, days_ago=2)
+        self.client.force_authenticate(user=self.borrower)
+        self.assertEqual(self.client.get(self.url).data['loans_action_needed'], 1)
+
+    def test_badges_query_count_does_not_grow_with_loans(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.client.force_authenticate(user=self.borrower)
+        self._returned_loans(1, days_ago=1)
+        with CaptureQueriesContext(connection) as few:
+            self.client.get(self.url)
+        self._returned_loans(5, days_ago=1)
+        with CaptureQueriesContext(connection) as many:
+            self.client.get(self.url)
+        self.assertEqual(len(few), len(many))
+
     def test_badges_unauthenticated_returns_401(self):
         response = self.client.get(self.url)
         self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)

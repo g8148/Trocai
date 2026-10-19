@@ -3,6 +3,7 @@ import os
 import uuid
 
 from django.core.files.storage import default_storage
+from django.db import transaction
 from django.db.models import Avg, Case, Count, F, IntegerField, Q, Value, When
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
@@ -152,6 +153,13 @@ class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
         return super().get_queryset().filter(
             Q(is_active=True) | Q(owner=self.request.user)
         )
+
+    def update(self, request, *args, **kwargs):
+        # A validação de pausa consulta os empréstimos do item; o lock na linha
+        # do item serializa essa checagem com a criação de pedidos.
+        with transaction.atomic():
+            Item.objects.select_for_update().filter(pk=kwargs["pk"]).first()
+            return super().update(request, *args, **kwargs)
 
     def perform_destroy(self, instance):
         instance.is_active = False

@@ -60,7 +60,9 @@ class LoanSerializer(serializers.ModelSerializer):
 
     def get_available_actions(self, obj) -> list[str]:
         user = self._user()
-        return available_actions(obj, user) if user and user.is_authenticated else []
+        if not (user and user.is_authenticated):
+            return []
+        return available_actions(obj, user, self.context.get("reviewed_loan_ids"))
 
     def get_my_role(self, obj) -> str | None:
         user = self._user()

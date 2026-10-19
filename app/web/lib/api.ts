@@ -123,12 +123,24 @@ export interface ConversationEntry {
   updated_at: string
 }
 
+export type LoanAction =
+  | "approve"
+  | "reject"
+  | "pickup"
+  | "return"
+  | "review"
+  | "cancel"
+  | "dispute"
+
 export interface LoanEntry {
   id: string
   item: string
   item_name: string | null
   borrower: ChatParticipant
   lender: ChatParticipant
+  conversation: string | null
+  available_actions: LoanAction[]
+  my_role: "lender" | "borrower"
   status: string
   pickup_date: string
   expected_return_date: string | null

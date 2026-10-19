@@ -263,8 +263,25 @@ class ItemNearbyTests(APITestCase):
 
         distances = {r['name']: r['distance_km'] for r in self._nearby()}
 
-        self.assertAlmostEqual(distances['Perto'], 1.7, delta=0.3)
+        self.assertAlmostEqual(distances['Perto'], 1.7, delta=0.6)
         self.assertAlmostEqual(distances['Longe'], 110, delta=5)
+
+    def test_nearby_distance_is_coarse(self):
+        # Distância exata permitiria triangular o endereço do dono.
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+
+        for result in self._nearby():
+            self.assertGreaterEqual(result['distance_km'], 0.5)
+            self.assertEqual(result['distance_km'] % 0.5, 0)
+
+    def test_nearby_owners_in_same_grid_cell_share_distance(self):
+        self._item(self._user('vizinho_a', (-27.1702, -51.5052)), 'A')
+        self._item(self._user('vizinho_b', (-27.1748, -51.5052)), 'B')
+
+        distances = {r['name']: r['distance_km'] for r in self._nearby()}
+
+        self.assertEqual(distances['A'], distances['B'])
 
     def test_nearby_nothing_in_radius_returns_closest_outside_radius(self):
         self._item(self._user('chapeco', CHAPECO), 'Longe')
@@ -385,6 +402,10 @@ class ItemPauseTests(APITestCase):
             self._open_loan(loan_status)
             self.assertEqual(self._pause().status_code, status.HTTP_400_BAD_REQUEST, loan_status)
 
+    def test_pause_item_with_disputed_loan_returns_400(self):
+        self._open_loan('disputed')
+        self.assertEqual(self._pause().status_code, status.HTTP_400_BAD_REQUEST)
+
     def test_pause_item_with_closed_loan_returns_200(self):
         self._open_loan('returned')
         self.assertEqual(self._pause().status_code, status.HTTP_200_OK)
@@ -399,6 +420,16 @@ class ItemPauseTests(APITestCase):
         self.client.force_authenticate(user=self.owner)
         ids = [r['id'] for r in self.client.get('/api/items/?owner=me').data['results']]
         self.assertIn(str(self.item.id), ids)
+
+    def test_create_item_paused_is_unavailable_returns_201(self):
+        self.client.force_authenticate(user=self.owner)
+        response = self.client.post(
+            '/api/items/', {'name': 'Escada', 'description': 'x', 'is_active': False}, format='json',
+        )
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        item = Item.objects.get(pk=response.data['id'])
+        self.assertFalse(item.is_active)
+        self.assertEqual(item.availability, 'unavailable')
 
     def test_paused_item_detail_non_owner_returns_404(self):
         self._pause()

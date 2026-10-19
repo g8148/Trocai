@@ -333,6 +333,23 @@ class LoanConversationTests(LoanTestBase):
         self.assertEqual(data['available_actions'], ['approve', 'reject'])
         self.assertEqual(data['my_role'], 'lender')
 
+    def test_loan_list_query_count_does_not_grow_with_loans(self):
+        from django.db import connection
+        from django.test.utils import CaptureQueriesContext
+
+        self.client.force_authenticate(user=self.borrower)
+        with CaptureQueriesContext(connection) as few:
+            self.client.get(self.list_url)
+        for _ in range(4):
+            Loan.objects.create(
+                item=self.item_available, borrower=self.borrower, lender=self.lender,
+                status='returned', pickup_date='2026-04-10T10:00:00Z',
+                expected_return_date='2026-04-20T10:00:00Z',
+            )
+        with CaptureQueriesContext(connection) as many:
+            self.client.get(self.list_url)
+        self.assertEqual(len(few), len(many))
+
     def test_loan_detail_stranger_returns_404(self):
         self.client.force_authenticate(user=self.stranger)
         response = self.client.get(f'/api/loans/{self.loan.id}/')

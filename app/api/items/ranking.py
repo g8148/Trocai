@@ -65,6 +65,22 @@ def score(distance_km, radius_km, item_rating, owner_rating):
     return proximity * (0.5 + quality)
 
 
+# Privacidade: a distância mostrada nunca sai do endereço exato do dono.
+# A coordenada dele é levada ao centro de uma célula de ~550 m e o valor
+# exibido é arredondado para meio quilômetro; assim, mudar o próprio
+# endereço várias vezes não permite triangular a casa de ninguém.
+GRID_DEGREES = 0.005
+DISPLAY_STEP_KM = 0.5
+
+
+def _snap(value):
+    return (math.floor(value / GRID_DEGREES) + 0.5) * GRID_DEGREES
+
+
+def coarse_distance_km(distance_km):
+    return max(DISPLAY_STEP_KM, round(distance_km / DISPLAY_STEP_KM) * DISPLAY_STEP_KM)
+
+
 def rank_by_proximity(queryset, user):
     """Ordena o queryset para o usuário e devolve (ids_ordenados, proximidade).
 
@@ -94,7 +110,10 @@ def rank_by_proximity(queryset, user):
     proximity = {}
     for row in rows:
         distance = haversine_km(
-            u_lat, u_lon, float(row["owner__latitude"]), float(row["owner__longitude"])
+            u_lat,
+            u_lon,
+            _snap(float(row["owner__latitude"])),
+            _snap(float(row["owner__longitude"])),
         )
         within = distance <= radius
         item_score = score(
@@ -105,7 +124,7 @@ def rank_by_proximity(queryset, user):
         )
         ranked.append((not within, -item_score, row["id"]))
         proximity[row["id"]] = {
-            "distance_km": round(distance, 1),
+            "distance_km": coarse_distance_km(distance),
             "within_radius": within,
         }
 

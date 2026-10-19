@@ -64,24 +64,30 @@ def role_of(loan: Loan, user) -> Role | None:
     return None
 
 
-def _has_reviewed(loan: Loan, user) -> bool:
+def _has_reviewed(loan: Loan, user, reviewed_loan_ids) -> bool:
+    if reviewed_loan_ids is not None:
+        return loan.pk in reviewed_loan_ids
     return loan.reviews.filter(reviewer=user, is_deleted=False).exists()
 
 
-def _allowed(loan: Loan, user, action: str) -> bool:
+def _allowed(loan: Loan, user, action: str, reviewed_loan_ids=None) -> bool:
     rule = ACTIONS[action]
     role = role_of(loan, user)
     if role is None or rule.role not in ("any", role):
         return False
     if loan.status not in rule.from_statuses:
         return False
-    if action == "review" and _has_reviewed(loan, user):
+    if action == "review" and _has_reviewed(loan, user, reviewed_loan_ids):
         return False
     return True
 
 
-def available_actions(loan: Loan, user) -> list[str]:
-    return [action for action in ACTIONS if _allowed(loan, user, action)]
+def available_actions(loan: Loan, user, reviewed_loan_ids: set | None = None) -> list[str]:
+    """`reviewed_loan_ids` (ids dos loans que `user` já avaliou) evita uma
+    consulta por empréstimo quando a lista inteira é avaliada de uma vez."""
+    return [
+        action for action in ACTIONS if _allowed(loan, user, action, reviewed_loan_ids)
+    ]
 
 
 def check(loan: Loan, user, action: str) -> None:

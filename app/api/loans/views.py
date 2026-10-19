@@ -12,6 +12,7 @@ from chat.services import get_or_create_conversation
 from items.models import Item
 from notifications.models import Notification
 from reports.models import Report
+from reviews.models import Review
 
 from .models import Loan
 from .transitions import check
@@ -48,11 +49,23 @@ class LoanListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
-        return _parties_queryset(self.request.user)
+        return _parties_queryset(self.request.user).select_related("item", "borrower", "lender")
+
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        if self.request.user.is_authenticated:
+            context["reviewed_loan_ids"] = set(
+                Review.objects.filter(reviewer=self.request.user, is_deleted=False)
+                .values_list("loan_id", flat=True)
+            )
+        return context
 
     @transaction.atomic
     def perform_create(self, serializer):
-        item = serializer.validated_data["item"]
+        # Lock na linha do item: um pedido e uma pausa simultâneos não podem
+        # deixar um item pausado com pedido em aberto.
+        item = Item.objects.select_for_update().get(pk=serializer.validated_data["item"].pk)
+        serializer.validated_data["item"] = item
 
         if item.owner == self.request.user:
             raise ValidationError("Você não pode solicitar o empréstimo do próprio item.")

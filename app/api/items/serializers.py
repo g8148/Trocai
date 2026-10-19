@@ -101,6 +101,7 @@ class ItemSerializer(serializers.ModelSerializer):
                 Loan.StatusChoices.APPROVED,
                 Loan.StatusChoices.IN_PROGRESS,
                 Loan.StatusChoices.OVERDUE,
+                Loan.StatusChoices.DISPUTED,
             ]
             if self.instance.loans.filter(status__in=open_statuses, is_deleted=False).exists():
                 raise serializers.ValidationError(
@@ -144,6 +145,8 @@ class ItemSerializer(serializers.ModelSerializer):
 
     def create(self, validated_data):
         image_urls = validated_data.pop("image_urls", [])
+        if validated_data.get("is_active") is False:
+            validated_data["availability"] = Item.AvailabilityChoices.UNAVAILABLE
         item = Item.objects.create(**validated_data)
 
         if image_urls:
