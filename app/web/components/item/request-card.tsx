@@ -1,0 +1,141 @@
+"use client"
+
+import { CalendarDays, MessageCircle } from "lucide-react"
+import { useRouter } from "next/navigation"
+import { useState } from "react"
+
+import { Button } from "@/components/ui/button"
+import {
+  Sheet,
+  SheetContent,
+  SheetHeader,
+  SheetTitle,
+} from "@/components/ui/sheet"
+import { createConversationAction } from "@/lib/app-actions"
+import { useAction } from "@/lib/use-action"
+import { RequestForm } from "./request-form"
+
+function ChatButton({
+  itemId,
+  ownerId,
+  ownerName,
+}: {
+  itemId: string
+  ownerId: string
+  ownerName: string
+}) {
+  const router = useRouter()
+  const chat = useAction(async () => {
+    const result = await createConversationAction({
+      item: itemId,
+      target_user: ownerId,
+    })
+    if (result.ok && result.id) router.push(`/chat/${result.id}`)
+    return result
+  })
+  return (
+    <Button
+      variant="secondary"
+      size="lg"
+      onClick={() => chat.run()}
+      pending={chat.pending}
+      pendingLabel="Abrindo conversa..."
+    >
+      <MessageCircle aria-hidden />
+      Conversar com {ownerName}
+    </Button>
+  )
+}
+
+type RequestProps = {
+  itemId: string
+  ownerId: string
+  ownerName: string
+  canRequest: boolean
+  borrowedNow: boolean
+}
+
+// Desktop: cartão fixo na coluna da direita.
+export function RequestCard(props: RequestProps) {
+  return (
+    <section
+      className="hidden flex-col gap-4 rounded-xl border border-line bg-muted-2 p-5 lg:flex"
+      aria-labelledby="request-title"
+    >
+      <h2 id="request-title" className="text-xl font-bold text-ink">
+        {props.canRequest ? "Pedir emprestado" : "Emprestado no momento"}
+      </h2>
+      {props.canRequest ? (
+        <RequestForm
+          itemId={props.itemId}
+          ownerName={props.ownerName}
+          borrowedNow={props.borrowedNow}
+        />
+      ) : (
+        <p className="text-base text-ink-2">
+          {props.ownerName} não aceita pedidos enquanto o item está com outra
+          pessoa. Combine pela conversa.
+        </p>
+      )}
+      <ChatButton
+        itemId={props.itemId}
+        ownerId={props.ownerId}
+        ownerName={props.ownerName}
+      />
+    </section>
+  )
+}
+
+// Celular: barra fixa no rodapé que abre o mesmo formulário num sheet.
+export function RequestBar(props: RequestProps) {
+  const [open, setOpen] = useState(false)
+  return (
+    <>
+      <div aria-hidden className="h-36 lg:hidden" />
+      <div className="fixed inset-x-0 bottom-0 z-40 flex flex-col gap-2 border-t border-line bg-paper px-4 pt-3 pb-[max(env(safe-area-inset-bottom),--spacing(4))] lg:hidden">
+        {props.canRequest ? (
+          <>
+            <Button size="lg" onClick={() => setOpen(true)}>
+              <CalendarDays aria-hidden />
+              Escolher datas e pedir
+            </Button>
+            <p className="text-center text-sm text-ink-2">
+              {props.ownerName} precisa aceitar o pedido.
+            </p>
+          </>
+        ) : (
+          <>
+            <p className="text-center text-sm font-semibold text-warn">
+              Emprestado no momento
+            </p>
+            <ChatButton
+              itemId={props.itemId}
+              ownerId={props.ownerId}
+              ownerName={props.ownerName}
+            />
+          </>
+        )}
+      </div>
+      <Sheet open={open} onOpenChange={setOpen}>
+        <SheetContent side="bottom">
+          <SheetHeader>
+            <SheetTitle>Pedir emprestado</SheetTitle>
+          </SheetHeader>
+          <div className="flex flex-col gap-3 px-5 pb-6">
+            <RequestForm
+              itemId={props.itemId}
+              ownerName={props.ownerName}
+              borrowedNow={props.borrowedNow}
+              onSent={() => setOpen(false)}
+            />
+            <ChatButton
+              itemId={props.itemId}
+              ownerId={props.ownerId}
+              ownerName={props.ownerName}
+            />
+          </div>
+        </SheetContent>
+      </Sheet>
+    </>
+  )
+}

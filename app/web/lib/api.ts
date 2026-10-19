@@ -412,3 +412,22 @@ export async function getBadges() {
     loans_action_needed: 0,
   })
 }
+
+export interface PublicUser {
+  id: string
+  first_name: string
+  last_initial: string
+  avatar: string | null
+  city: string
+  state: string
+  date_joined: string
+  status: AppUser["status"]
+  lender_rating: number | null
+  lender_review_count: number
+  borrower_rating: number | null
+  borrower_review_count: number
+}
+
+export async function getPublicUser(id: string) {
+  return safeRequest<PublicUser | null>(() => apiRequest<PublicUser>(`/api/accounts/${id}/`), null)
+}

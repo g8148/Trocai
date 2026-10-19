@@ -1,272 +1,246 @@
+import {
+  BadgeCheck,
+  ChevronRight,
+  Flag,
+  Gauge,
+  MessageSquareText,
+  Wrench,
+} from "lucide-react"
+import type { Metadata } from "next"
 import Link from "next/link"
-import { Flag, Star } from "lucide-react"
 import { notFound } from "next/navigation"
 
-import { getCategories, getItem, getMe, getReviews } from "@/lib/api"
-import { getItemGalleryImages } from "@/lib/item-visuals"
-import { ItemGallery } from "@/components/item-gallery"
-import { ItemOwnerActions } from "@/components/item-owner-actions"
-import { StartChatButton } from "@/components/start-chat-button"
+import { Gallery } from "@/components/item/gallery"
+import { OwnerActions } from "@/components/item/owner-actions"
+import { RequestBar, RequestCard } from "@/components/item/request-card"
+import { ReviewsList } from "@/components/item/reviews-list"
+import { DistanceChip } from "@/components/trocai/distance-chip"
+import { ItemCard } from "@/components/trocai/item-card"
+import { NeighborBadge } from "@/components/trocai/neighbor-badge"
+import { Rating } from "@/components/trocai/rating"
+import { getItem, getItems, getMe, getPublicUser, getReviews } from "@/lib/api"
 import {
-  Breadcrumb,
-  BreadcrumbItem,
-  BreadcrumbLink,
-  BreadcrumbList,
-  BreadcrumbPage,
-  BreadcrumbSeparator,
-} from "@/components/ui/breadcrumb"
+  AVAILABILITY_LABEL,
+  CONDITION_LABEL,
+  SEGREGATION_HINT,
+  SEGREGATION_LABEL,
+} from "@/lib/labels"
+import { cn } from "@/lib/utils"
 
-const CONDITION_LABEL: Record<string, string> = {
-  new: "Novo",
-  good: "Bom estado",
-  used: "Usado",
-  worn: "Desgastado",
+export async function generateMetadata({
+  params,
+}: {
+  params: Promise<{ id: string }>
+}): Promise<Metadata> {
+  const item = await getItem((await params).id)
+  return { title: item?.name ?? "Item" }
 }
 
-const SEGREGATION_LABEL: Record<string, string> = {
-  hobby: "Hobby",
-  semi_professional: "Semi-profissional",
-  professional: "Profissional",
+function Fact({
+  icon: Icon,
+  label,
+  value,
+  hint,
+}: {
+  icon: typeof Gauge
+  label: string
+  value: string
+  hint?: string
+}) {
+  return (
+    <div className="flex items-center gap-3 rounded-lg bg-muted-2 p-3 lg:p-4">
+      <Icon className="size-6 shrink-0 text-brand" aria-hidden />
+      <div className="flex min-w-0 flex-col">
+        <span className="text-sm text-ink-2">{label}</span>
+        <span className="text-lg font-semibold text-ink">{value}</span>
+        {hint ? <span className="text-sm text-ink-2">{hint}</span> : null}
+      </div>
+    </div>
+  )
 }
 
-const AVAILABILITY: Record<string, { label: string; className: string }> = {
-  available: { label: "Disponível", className: "bg-emerald-50 text-emerald-700" },
-  borrowed: { label: "Emprestado", className: "bg-amber-50 text-amber-700" },
-  reserved: { label: "Reservado", className: "bg-blue-50 text-blue-700" },
-  unavailable: { label: "Indisponível", className: "bg-red-50 text-red-700" },
-}
-
-function formatCurrency(value: string) {
-  return new Intl.NumberFormat("pt-BR", {
-    style: "currency",
-    currency: "BRL",
-  }).format(Number(value))
-}
-
-export default async function ItemDetailPage({
+export default async function ItemPage({
   params,
 }: {
   params: Promise<{ id: string }>
 }) {
   const { id } = await params
-  const user = await getMe()
-  const item = await getItem(id)
-
+  const [me, item] = await Promise.all([getMe(), getItem(id)])
   if (!item) notFound()
 
-  const isOwner = user?.id === item.owner.id
-  const categories = isOwner ? await getCategories() : []
-  const avail = AVAILABILITY[item.availability] ?? {
-    label: item.availability,
-    className: "bg-gray-50 text-gray-600",
-  }
-  const ownerInitial = (
-    item.owner.first_name?.[0] ?? item.owner.username[0]
-  ).toUpperCase()
-  const images = getItemGalleryImages(item)
-  const reviews = await getReviews({ item: item.id })
-  const rating = item.average_rating
+  const isOwner = me?.id === item.owner.id
+  const [reviews, nearby, owner] = await Promise.all([
+    getReviews({ item: item.id }),
+    isOwner ? Promise.resolve([]) : getItems({ nearby: true }),
+    getPublicUser(item.owner.id),
+  ])
+  // A nota do item vem de quem pegou emprestado; o dono não avalia o próprio item.
+  const itemReviews = reviews.filter(
+    (review) => review.reviewer.id !== item.owner.id
+  )
+  const related = nearby
+    .filter(
+      (other) =>
+        other.id !== item.id && other.category_name === item.category_name
+    )
+    .slice(0, 6)
+  const available = item.availability === "available"
+  const canRequest =
+    available || (item.allow_reservation && item.availability !== "unavailable")
+  const ownerName = item.owner.first_name || item.owner.username
 
   return (
-    <div className="pb-28 lg:pb-10">
-      <div className="px-4 pb-4 pt-4 lg:px-0">
-        <Breadcrumb>
-          <BreadcrumbList>
-            <BreadcrumbItem>
-              <BreadcrumbLink asChild>
-                <Link href="/">Início</Link>
-              </BreadcrumbLink>
-            </BreadcrumbItem>
-            <BreadcrumbSeparator />
-            {item.category_name ? (
-              <>
-                <BreadcrumbItem>
-                  <BreadcrumbLink asChild>
-                    <Link href="/search">{item.category_name}</Link>
-                  </BreadcrumbLink>
-                </BreadcrumbItem>
-                <BreadcrumbSeparator />
-              </>
-            ) : null}
-            <BreadcrumbItem>
-              <BreadcrumbPage className="max-w-[200px] truncate">
-                {item.name}
-              </BreadcrumbPage>
-            </BreadcrumbItem>
-          </BreadcrumbList>
-        </Breadcrumb>
-      </div>
+    <div className="pb-8 lg:pt-6">
+      <nav
+        aria-label="Caminho"
+        className="hidden items-center gap-2 pb-5 text-base text-ink-2 lg:flex"
+      >
+        <Link href="/" className="hover:text-ink">
+          Início
+        </Link>
+        {item.category_name ? (
+          <>
+            <ChevronRight className="size-4" aria-hidden />
+            <Link
+              href={`/search?q=${encodeURIComponent(item.category_name)}`}
+              className="hover:text-ink"
+            >
+              {item.category_name}
+            </Link>
+          </>
+        ) : null}
+        {item.subcategory_name ? (
+          <>
+            <ChevronRight className="size-4" aria-hidden />
+            <span>{item.subcategory_name}</span>
+          </>
+        ) : null}
+      </nav>
 
-      <div className="lg:grid lg:grid-cols-[1fr_420px] lg:gap-10">
-        <div className="px-4 lg:px-0">
-          <ItemGallery images={images} name={item.name} />
+      <section className="grid gap-6 lg:grid-cols-12 lg:gap-8">
+        <div className="lg:col-span-7">
+          <Gallery images={item.images} name={item.name} />
         </div>
 
-        <div className="px-4 pt-5 lg:px-0 lg:pt-0">
-          {item.category_name ? (
-            <p className="mb-1.5 text-xs font-medium uppercase tracking-[0.16em] text-[#2fb1c2]">
-              {item.category_name}
-              {item.subcategory_name ? ` · ${item.subcategory_name}` : ""}
-            </p>
-          ) : null}
-          <h1 className="text-2xl font-semibold leading-tight tracking-[-0.03em] text-[#182034] lg:text-3xl">
+        <div className="flex min-w-0 flex-col gap-4 px-4 lg:col-span-5 lg:gap-5 lg:px-0">
+          <div className="flex flex-wrap gap-2">
+            <span
+              className={cn(
+                "flex items-center gap-1.5 rounded-full px-3 py-1 text-sm font-bold",
+                available
+                  ? "bg-brand-soft text-brand"
+                  : "bg-warn-soft text-warn"
+              )}
+            >
+              {available ? <BadgeCheck className="size-4" aria-hidden /> : null}
+              {AVAILABILITY_LABEL[item.availability] ?? item.availability}
+            </span>
+            {item.distance_km !== null ? (
+              <span className="flex items-center rounded-full bg-muted px-3 py-1">
+                <DistanceChip
+                  km={item.distance_km}
+                  within={item.within_radius}
+                />
+              </span>
+            ) : null}
+          </div>
+          <h1 className="text-3xl font-extrabold tracking-tight break-words text-ink lg:text-4xl">
             {item.name}
           </h1>
-
-          <div className="mb-4 mt-2 flex items-center gap-2">
-            <div className="flex gap-0.5 text-[#ff8b2c]">
-              {Array.from({ length: 5 }).map((_, index) => (
-                <Star
-                  key={index}
-                  className="h-3.5 w-3.5"
-                  fill={
-                    rating !== null && index < Math.round(rating)
-                      ? "currentColor"
-                      : "none"
-                  }
-                />
-              ))}
-            </div>
-            <span className="text-xs text-[#8a92a3]">
-              {rating !== null ? `${rating} (${item.review_count})` : "Sem avaliações"}
-            </span>
-            <span
-              className={`ml-auto rounded-full px-2.5 py-0.5 text-xs font-medium ${avail.className}`}
-            >
-              {avail.label}
-            </span>
+          <Rating
+            avg={item.average_rating}
+            count={item.review_count}
+            size="lg"
+          />
+          <div className="grid grid-cols-2 gap-3">
+            <Fact
+              icon={Gauge}
+              label="Estado"
+              value={CONDITION_LABEL[item.condition] ?? item.condition}
+            />
+            <Fact
+              icon={Wrench}
+              label="Indicado para"
+              value={SEGREGATION_LABEL[item.segregation] ?? item.segregation}
+            />
           </div>
 
-          <div className="mb-4 flex items-center gap-2">
-            <div className="flex h-7 w-7 shrink-0 items-center justify-center overflow-hidden rounded-full bg-[#10182c] text-[11px] font-semibold text-white">
-              {item.owner.avatar ? (
-                <img
-                  src={item.owner.avatar}
-                  alt={item.owner.first_name || item.owner.username}
-                  className="h-full w-full object-cover"
-                />
-              ) : (
-                ownerInitial
-              )}
-            </div>
-            <span className="text-sm text-[#5d6678]">
-              <span className="font-medium text-[#182034]">
-                {item.owner.first_name || item.owner.username}
-              </span>
-              {" · Proprietário"}
-            </span>
-          </div>
+          {isOwner ? (
+            <OwnerActions itemId={item.id} isActive={item.is_active} />
+          ) : (
+            <RequestCard
+              itemId={item.id}
+              ownerId={item.owner.id}
+              ownerName={ownerName}
+              canRequest={canRequest}
+              borrowedNow={!available}
+            />
+          )}
 
-          <div className="mb-5 flex flex-wrap gap-1.5">
-            <span className="rounded-md bg-[#f4f5f7] px-2.5 py-1 text-xs font-medium text-[#5d6678]">
-              {CONDITION_LABEL[item.condition] ?? item.condition}
-            </span>
-            <span className="rounded-md bg-[#f4f5f7] px-2.5 py-1 text-xs font-medium text-[#5d6678]">
-              {SEGREGATION_LABEL[item.segregation] ?? item.segregation}
-            </span>
-            {item.allow_reservation ? (
-              <span className="rounded-md bg-[#edfafe] px-2.5 py-1 text-xs font-medium text-[#2fb1c2]">
-                Aceita reservas
-              </span>
-            ) : null}
+          <div className="border-y border-line lg:border-b-0">
+            <NeighborBadge
+              user={{ ...item.owner, city: item.owner.city || undefined }}
+              rating={owner?.lender_rating ?? null}
+              href={isOwner ? "/account" : `/users/${item.owner.id}`}
+            />
           </div>
+        </div>
+      </section>
 
-          {item.description ? (
-            <div className="mb-5">
-              <p className="mb-1.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#b0b8c5]">
-                Descrição
-              </p>
-              <p className="text-sm leading-relaxed text-[#5d6678]">
-                {item.description}
-              </p>
-            </div>
+      <section className="mt-8 grid gap-8 px-4 lg:grid-cols-12 lg:px-0">
+        <div className="flex flex-col gap-3 lg:col-span-7">
+          <h2 className="text-xl font-bold text-ink lg:text-2xl">
+            Sobre o item
+          </h2>
+          <p className="text-base whitespace-pre-line text-ink lg:text-lg">
+            {item.description || "O dono não escreveu uma descrição."}
+          </p>
+          {SEGREGATION_HINT[item.segregation] ? (
+            <p className="text-base text-ink-2">
+              {SEGREGATION_HINT[item.segregation]}.
+            </p>
           ) : null}
+          <h2 className="mt-4 flex items-center gap-2 text-xl font-bold text-ink lg:text-2xl">
+            <MessageSquareText className="size-6 text-brand" aria-hidden />O que
+            disseram
+          </h2>
+          <ReviewsList reviews={itemReviews} />
+        </div>
 
-          {item.estimated_value ? (
-            <div className="mb-6">
-              <p className="mb-0.5 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#b0b8c5]">
-                Valor estimado
-              </p>
-              <p className="text-2xl font-semibold tracking-[-0.04em] text-[#ff8b2c]">
-                {formatCurrency(item.estimated_value)}
-              </p>
-            </div>
-          ) : null}
-
-          {reviews.length > 0 ? (
-            <div className="mb-6">
-              <p className="mb-2 text-[11px] font-semibold uppercase tracking-[0.12em] text-[#b0b8c5]">
-                Avaliações
-              </p>
-              <div className="space-y-3">
-                {reviews.map((review) => (
-                  <div key={review.id} className="rounded-xl border border-black/6 p-3">
-                    <div className="mb-1 flex items-center gap-2">
-                      <span className="text-sm font-medium text-[#182034]">
-                        {review.reviewer.first_name || review.reviewer.username}
-                      </span>
-                      <span className="flex gap-0.5 text-[#ff8b2c]">
-                        {Array.from({ length: review.item_rating }).map((_, i) => (
-                          <Star key={i} className="h-3 w-3" fill="currentColor" />
-                        ))}
-                      </span>
-                    </div>
-                    {review.description ? (
-                      <p className="text-sm text-[#5d6678]">{review.description}</p>
-                    ) : null}
-                  </div>
+        <div className="flex flex-col gap-2 lg:col-span-5">
+          {related.length > 0 ? (
+            <>
+              <h2 className="text-xl font-bold text-ink lg:text-2xl">
+                Também perto de você
+              </h2>
+              <div className="flex flex-col divide-y divide-line">
+                {related.map((other) => (
+                  <ItemCard key={other.id} item={other} variant="row" />
                 ))}
               </div>
-            </div>
-          ) : null}
-
-          {!isOwner ? (
-            <div className="mb-6">
-              <Link
-                href={`/reports/new?targetItem=${item.id}&targetUser=${item.owner.id}&itemName=${encodeURIComponent(item.name)}&userName=${encodeURIComponent(item.owner.first_name || item.owner.username)}`}
-                className="inline-flex items-center gap-1.5 text-sm font-medium text-[#8a92a3] transition hover:text-red-500"
-              >
-                <Flag className="h-4 w-4" />
-                Denunciar
-              </Link>
-            </div>
-          ) : null}
-
-          <div className="hidden flex-col gap-2.5 lg:flex">
-            {isOwner ? (
-              <ItemOwnerActions item={item} categories={categories} isOwner={isOwner} />
-            ) : (
-              <>
-                <StartChatButton itemId={item.id} targetUserId={item.owner.id} />
-                <Link
-                  href={`/items/${item.id}/reserve`}
-                  className="flex h-14 w-full items-center justify-center rounded-2xl border border-black/10 text-sm font-semibold text-[#182034] transition hover:bg-black/5"
-                >
-                  Reservar
-                </Link>
-              </>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="fixed inset-x-0 bottom-0 z-20 border-t border-black/5 bg-white/95 px-4 py-3 backdrop-blur-xl lg:hidden">
-        <div className="flex gap-2.5">
-          {isOwner ? (
-            <ItemOwnerActions item={item} categories={categories} isOwner={isOwner} />
-          ) : (
-            <>
-              <StartChatButton itemId={item.id} targetUserId={item.owner.id} />
-              <Link
-                href={`/items/${item.id}/reserve`}
-                className="flex h-14 flex-1 items-center justify-center rounded-2xl border border-black/10 text-sm font-semibold text-[#182034] transition hover:bg-black/5"
-              >
-                Reservar
-              </Link>
             </>
-          )}
+          ) : null}
+          {!isOwner ? (
+            <Link
+              href={`/reports/new?item=${item.id}`}
+              className="mt-3 flex min-h-11 items-center gap-2 self-start text-sm text-ink-2 hover:text-ink"
+            >
+              <Flag className="size-4" aria-hidden />
+              Denunciar este item
+            </Link>
+          ) : null}
         </div>
-      </div>
+      </section>
+
+      {!isOwner ? (
+        <RequestBar
+          itemId={item.id}
+          ownerId={item.owner.id}
+          ownerName={ownerName}
+          canRequest={canRequest}
+          borrowedNow={!available}
+        />
+      ) : null}
     </div>
   )
 }

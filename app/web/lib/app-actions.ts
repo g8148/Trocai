@@ -13,6 +13,7 @@ import {
   type AppUser,
   type Badges,
   type ItemSummary,
+  type LoanEntry,
   type NotificationEntry,
   type MessageEntry,
 } from "./api"
@@ -101,7 +102,7 @@ export async function createLoanAction(data: {
   borrower_notes?: string
 }) {
   try {
-    const loan = await apiRequest("/api/loans/", {
+    const loan = await apiRequest<LoanEntry>("/api/loans/", {
       method: "POST",
       body: data,
     })
@@ -250,7 +251,7 @@ type ItemPayload = {
   image_urls?: string[]
 }
 
-type ItemUpdatePayload = Partial<ItemPayload>
+type ItemUpdatePayload = Partial<ItemPayload> & { is_active?: boolean }
 
 export async function createItemAction(data: ItemPayload) {
   try {

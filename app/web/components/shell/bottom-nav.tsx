@@ -10,6 +10,8 @@ import { isActivePath } from "./nav-links"
 
 // Rotas de fluxo focado: no celular a barra sai para dar espaço ao conteúdo.
 const FOCUSED = [
+  // O item tem a própria barra fixa com "Escolher datas e pedir".
+  /^\/items\/[^/]+$/,
   /^\/items\/new$/,
   /^\/items\/[^/]+\/edit$/,
   /^\/loans\/[^/]+$/,
