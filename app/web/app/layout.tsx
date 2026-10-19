@@ -1,13 +1,21 @@
-import { Geist, Geist_Mono } from "next/font/google"
+import { Figtree, IBM_Plex_Mono } from "next/font/google"
 import type { Metadata, Viewport } from "next"
 
 import "./globals.css"
-import { ThemeProvider } from "@/components/theme-provider"
 import { Toaster } from "@/components/ui/sonner"
+import { THEME_COLOR } from "@/lib/theme"
 import { cn } from "@/lib/utils"
 
-const fontSans = Geist({ subsets: ["latin"], variable: "--font-sans" })
-const fontMono = Geist_Mono({ subsets: ["latin"], variable: "--font-mono" })
+const fontSans = Figtree({
+  subsets: ["latin"],
+  weight: ["400", "500", "600", "700", "800"],
+  variable: "--font-figtree",
+})
+const fontMono = IBM_Plex_Mono({
+  subsets: ["latin"],
+  weight: "600",
+  variable: "--font-plex-mono",
+})
 
 const title = "Trocai — Empréstimo comunitário de ferramentas"
 const description =
@@ -35,7 +43,7 @@ export const metadata: Metadata = {
 }
 
 export const viewport: Viewport = {
-  themeColor: "#0B6B53",
+  themeColor: THEME_COLOR,
   width: "device-width",
   initialScale: 1,
   viewportFit: "cover",
@@ -56,8 +64,8 @@ export default function RootLayout({
       )}
     >
       <body>
-        <ThemeProvider>{children}</ThemeProvider>
-        <Toaster richColors theme="light" position="top-right" />
+        {children}
+        <Toaster />
       </body>
     </html>
   )

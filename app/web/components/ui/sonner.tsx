@@ -7,31 +7,44 @@ import {
   OctagonXIcon,
   TriangleAlertIcon,
 } from "lucide-react"
-import { useTheme } from "next-themes"
+import { useEffect, useState } from "react"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 
+const DESKTOP_QUERY = "(min-width: 64rem)"
+
+function useIsDesktop() {
+  const [desktop, setDesktop] = useState(false)
+  useEffect(() => {
+    const media = window.matchMedia(DESKTOP_QUERY)
+    const update = () => setDesktop(media.matches)
+    update()
+    media.addEventListener("change", update)
+    return () => media.removeEventListener("change", update)
+  }, [])
+  return desktop
+}
+
 const Toaster = ({ ...props }: ToasterProps) => {
-  const { theme = "system" } = useTheme()
+  const desktop = useIsDesktop()
 
   return (
     <Sonner
-      theme={theme as ToasterProps["theme"]}
+      theme="light"
+      position={desktop ? "bottom-right" : "top-center"}
       className="toaster group"
       icons={{
-        success: <CircleCheckIcon className="size-4" />,
-        info: <InfoIcon className="size-4" />,
-        warning: <TriangleAlertIcon className="size-4" />,
-        error: <OctagonXIcon className="size-4" />,
-        loading: <Loader2Icon className="size-4 animate-spin" />,
+        success: <CircleCheckIcon className="size-5 text-brand" aria-hidden />,
+        info: <InfoIcon className="size-5 text-ink-2" aria-hidden />,
+        warning: <TriangleAlertIcon className="size-5 text-warn" aria-hidden />,
+        error: <OctagonXIcon className="size-5 text-danger" aria-hidden />,
+        loading: <Loader2Icon className="size-5 animate-spin text-ink-2" aria-hidden />,
       }}
-      style={
-        {
-          "--normal-bg": "var(--popover)",
-          "--normal-text": "var(--popover-foreground)",
-          "--normal-border": "var(--border)",
-          "--border-radius": "var(--radius)",
-        } as React.CSSProperties
-      }
+      toastOptions={{
+        classNames: {
+          toast: "!rounded-lg !border-line !bg-paper !text-ink !shadow-overlay !text-base !gap-3 !p-4",
+          description: "!text-ink-2 !text-sm",
+        },
+      }}
       {...props}
     />
   )
