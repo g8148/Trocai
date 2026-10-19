@@ -27,6 +27,13 @@ PICKED_UP = [
     Loan.StatusChoices.DISPUTED,
 ]
 
+# Privacidade da coocorrência: só trocas encerradas (uma em andamento
+# revelaria com quem o item está agora) e só itens que pelo menos dois
+# vizinhos pegaram. Com um só, quem sabe quem pegou este item (o dono,
+# por exemplo) leria o histórico daquela pessoa.
+CO_BORROWED = [Loan.StatusChoices.RETURNED]
+MIN_CO_BORROWERS = 2
+
 SAME_SUBCATEGORY = 1.0
 SAME_CATEGORY = 0.5
 
@@ -153,10 +160,10 @@ def recommended_for(user, limit=LIMIT):
 
 
 def similar_to(item, user, limit=LIMIT):
-    """[(item_id, reason)] para a tela do item.
+    """[(item_id, reason)] para a tela do item, até `limit` por seção.
 
     Primeiro a coocorrência (o que os tomadores deste item também pegaram,
-    por número de tomadores); depois, para completar, os da mesma
+    por número de tomadores, com o mínimo de MIN_CO_BORROWERS); depois, para completar, os da mesma
     subcategoria e então da mesma categoria, só dentro do raio.
     """
     if not _has_location(user):
@@ -167,20 +174,22 @@ def similar_to(item, user, limit=LIMIT):
     rows = _rows(queryset.filter(id__in=list(scored)))
 
     borrowers = (
-        Loan.objects.filter(item=item, status__in=PICKED_UP, is_deleted=False)
+        Loan.objects.filter(item=item, status__in=CO_BORROWED, is_deleted=False)
         .exclude(borrower=user)
         .values("borrower_id")
     )
-    together = Counter(
+    # O dono sabe para quem emprestou; para ele, só os parecidos.
+    together = Counter() if item.owner_id == user.id else Counter(
         dict(
             Loan.objects.filter(
                 borrower_id__in=borrowers,
                 item_id__in=list(rows),
-                status__in=PICKED_UP,
+                status__in=CO_BORROWED,
                 is_deleted=False,
             )
             .values("item_id")
             .annotate(n=Count("borrower", distinct=True))
+            .filter(n__gte=MIN_CO_BORROWERS)
             .values_list("item_id", "n")
         )
     )
@@ -188,17 +197,18 @@ def similar_to(item, user, limit=LIMIT):
     def key(item_id, *first):
         return (_unavailable_first_key(rows[item_id]["availability"]), *first, -scored[item_id].score)
 
-    result = [(i, ALSO_BORROWED) for i in sorted(together, key=lambda i: key(i, -together[i]))]
+    co = sorted(together, key=lambda i: key(i, -together[i]))[:limit]
+    result = [(i, ALSO_BORROWED) for i in co]
 
     category = item.subcategory.category_id if item.subcategory else None
     nearby = [i for i in rows if i not in together and scored[i].within_radius]
+    similar = []
     for matches in (
         lambda row: item.subcategory_id is not None and row["subcategory_id"] == item.subcategory_id,
         lambda row: category is not None
         and row["subcategory_id"] != item.subcategory_id
         and row["subcategory__category_id"] == category,
     ):
-        group = sorted((i for i in nearby if matches(rows[i])), key=key)
-        result.extend((i, SIMILAR_NEARBY) for i in group)
+        similar.extend(sorted((i for i in nearby if matches(rows[i])), key=key))
 
-    return result[:limit]
+    return result + [(i, SIMILAR_NEARBY) for i in similar[:limit]]

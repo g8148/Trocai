@@ -7,8 +7,8 @@ from django.db import transaction
 from django.db.models import Avg, Case, Count, F, IntegerField, Q, Value, When
 from django.shortcuts import get_object_or_404
 from django.utils import timezone
-from drf_spectacular.utils import extend_schema
-from rest_framework import generics, permissions, status
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import generics, permissions, serializers, status
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
@@ -236,7 +236,16 @@ def _serialize_recommendations(view, pairs):
     ).data
 
 
-@extend_schema(tags=["Itens"], responses=RecommendedItemSerializer(many=True))
+@extend_schema(
+    tags=["Itens"],
+    responses=inline_serializer(
+        "RecommendedItemsResponse",
+        {
+            "mode": serializers.ChoiceField(choices=["personal", "popular"]),
+            "results": RecommendedItemSerializer(many=True),
+        },
+    ),
+)
 class RecommendedItemsView(generics.GenericAPIView):
     """Início: "Recomendados para você" ou, sem histórico, "Populares perto de você"."""
 
@@ -248,7 +257,12 @@ class RecommendedItemsView(generics.GenericAPIView):
         return Response({"mode": mode, "results": _serialize_recommendations(self, pairs)})
 
 
-@extend_schema(tags=["Itens"], responses=RecommendedItemSerializer(many=True))
+@extend_schema(
+    tags=["Itens"],
+    responses=inline_serializer(
+        "SimilarItemsResponse", {"results": RecommendedItemSerializer(many=True)}
+    ),
+)
 class SimilarItemsView(generics.GenericAPIView):
     """Item: "Quem pegou isso também pegou" e "Parecidos perto de você"."""
 

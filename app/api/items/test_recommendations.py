@@ -218,6 +218,10 @@ class SimilarTests(RecommendationTestCase):
         self._loan(y, self.joel)
         self._loan(y, self.rita)
         self._loan(z, self.joel)
+        self._loan(z, self.rita)
+        lia = self._user('lia', None)
+        self._loan(self.x, lia)
+        self._loan(y, lia)
         self._item(self.vizinho, 'Mesma sub', self.a1)
 
         results = self._get()
@@ -228,9 +232,26 @@ class SimilarTests(RecommendationTestCase):
             ['also_borrowed', 'also_borrowed', 'similar_nearby'],
         )
 
+    def test_similar_single_borrower_cooccurrence_hidden(self):
+        # Um vizinho só: mostrar o item revelaria o histórico dele a quem
+        # sabe quem pegou o item (o dono, por exemplo).
+        y = self._item(self.vizinho, 'Y', self.b1)
+        self._loan(y, self.joel)
+
+        self.assertEqual(self._get(), [])
+
+    def test_similar_cooccurrence_ignores_open_loans(self):
+        # Só troca encerrada conta: em andamento revelaria com quem o item está.
+        y = self._item(self.vizinho, 'Y', self.b1)
+        self._loan(y, self.joel, 'in_progress')
+        self._loan(y, self.rita, 'overdue')
+
+        self.assertEqual(self._get(), [])
+
     def test_similar_dedupes_cooccurrence_and_subcategory(self):
         y = self._item(self.vizinho, 'Y', self.a1)
         self._loan(y, self.joel)
+        self._loan(y, self.rita)
 
         results = self._get()
 
@@ -278,6 +299,32 @@ class SimilarTests(RecommendationTestCase):
         self.assertEqual(self._get(), [])
 
 
+    def test_similar_owner_view_hides_cooccurrence(self):
+        # O dono sabe para quem emprestou: a coocorrência entregaria o
+        # histórico dessas pessoas.
+        y = self._item(self.vizinho, 'Y', self.b1)
+        self._loan(y, self.joel)
+        self._loan(y, self.rita)
+        self._item(self.vizinho, 'Mesma sub', self.a1)
+        self.client.force_authenticate(user=self.marina)
+
+        results = self._get()
+
+        self.assertEqual(self._names(results), ['Mesma sub'])
+        self.assertEqual(results[0]['reason']['code'], 'similar_nearby')
+
+    def test_similar_limit_applies_per_section(self):
+        for n in range(13):
+            y = self._item(self.vizinho, f'Y{n}', self.b1)
+            self._loan(y, self.joel)
+            self._loan(y, self.rita)
+        self._item(self.vizinho, 'Mesma sub', self.a1)
+
+        codes = [r['reason']['code'] for r in self._get()]
+
+        self.assertEqual(codes.count('also_borrowed'), 12)
+        self.assertEqual(codes.count('similar_nearby'), 1)
+
 class SeedRecommendationTests(APITestCase):
     def test_seed_demo_feeds_recommendations(self):
         from io import StringIO
@@ -301,3 +348,22 @@ class SeedRecommendationTests(APITestCase):
         mode, results = recommended_for(ana)
         self.assertEqual(mode, 'personal')
         self.assertTrue(results)
+
+
+class RecommendationSchemaTests(APITestCase):
+    def test_schema_documents_wrapped_responses(self):
+        from drf_spectacular.generators import SchemaGenerator
+
+        schema = SchemaGenerator().get_schema(request=None, public=True)
+        paths = schema['paths']
+
+        def body(path):
+            content = paths[path]['get']['responses']['200']['content']
+            ref = content['application/json']['schema']['$ref'].split('/')[-1]
+            return schema['components']['schemas'][ref]
+
+        recommended = body('/api/items/recommended/')
+        similar = body('/api/items/{id}/similar/')
+        self.assertIn('mode', recommended.get('properties', {}))
+        self.assertIn('results', recommended.get('properties', {}))
+        self.assertIn('results', similar.get('properties', {}))

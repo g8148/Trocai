@@ -323,8 +323,9 @@ class Command(BaseCommand):
                      Loan.objects.filter(item=items["Lavadora de alta pressão"], borrower=ana).first(), read=True)
         self._loan(items, users, "Nível a laser", "joel", "cancelled", 2, 2)
 
-        # Quem pegou a furadeira também pegou o nível e as chaves: alimenta
-        # "Quem pegou isso também pegou" na tela da furadeira.
+        # Joel e Rita pegaram a furadeira e o nível: o nível aparece em "Quem
+        # pegou isso também pegou". As chaves, só Joel pegou, então não aparecem
+        # ali (a coocorrência pede pelo menos dois vizinhos).
         self._loan(items, users, "Nível a laser", "joel", "returned", -60, 2,
                    actual_return_date=now - timedelta(days=58))
         self._loan(items, users, "Nível a laser", "rita", "returned", -45, 2,
