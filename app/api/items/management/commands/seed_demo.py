@@ -316,6 +316,10 @@ class Command(BaseCommand):
         Review.objects.create(loan=drill_done_2, reviewer=rita, reviewed_user=marina,
                               item_rating=4, user_rating=5,
                               description="Funcionou bem, só a maleta está com o fecho meio solto.")
+        Review.objects.create(loan=drill_done, reviewer=marina, reviewed_user=joel,
+                              item_rating=5, user_rating=5, description="Devolveu tudo certinho.")
+        Review.objects.create(loan=drill_done_2, reviewer=marina, reviewed_user=rita,
+                              item_rating=5, user_rating=5, description="Pontual e cuidadosa.")
 
         self._loan(items, users, "Lavadora de alta pressão", "ana", "rejected", 1, 2)
         self._notify(ana, "loan_rejected", "Solicitação recusada",
@@ -326,12 +330,20 @@ class Command(BaseCommand):
         # Joel e Rita pegaram a furadeira e o nível: o nível aparece em "Quem
         # pegou isso também pegou". As chaves, só Joel pegou, então não aparecem
         # ali (a coocorrência pede pelo menos dois vizinhos).
-        self._loan(items, users, "Nível a laser", "joel", "returned", -60, 2,
-                   actual_return_date=now - timedelta(days=58))
-        self._loan(items, users, "Nível a laser", "rita", "returned", -45, 2,
-                   actual_return_date=now - timedelta(days=43))
-        self._loan(items, users, "Jogo de chaves de fenda e Philips", "joel", "returned", -50, 3,
-                   actual_return_date=now - timedelta(days=47))
+        history = [
+            self._loan(items, users, "Nível a laser", "joel", "returned", -60, 2,
+                       actual_return_date=now - timedelta(days=58)),
+            self._loan(items, users, "Nível a laser", "rita", "returned", -45, 2,
+                       actual_return_date=now - timedelta(days=43)),
+            self._loan(items, users, "Jogo de chaves de fenda e Philips", "joel", "returned", -50, 3,
+                       actual_return_date=now - timedelta(days=47)),
+        ]
+        # Já avaliadas pelos dois: o demo só deixa pendente a avaliação da Ana.
+        for loan in history:
+            Review.objects.create(loan=loan, reviewer=loan.borrower, reviewed_user=loan.lender,
+                                  item_rating=5, user_rating=5, description="Tudo certo, recomendo.")
+            Review.objects.create(loan=loan, reviewer=loan.lender, reviewed_user=loan.borrower,
+                                  item_rating=5, user_rating=5, description="Devolveu no prazo.")
 
         # Ana perguntou das chaves sem pedir: o Início recomenda outras
         # ferramentas manuais ("Parecido com o que você procurou").

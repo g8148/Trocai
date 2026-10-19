@@ -25,7 +25,9 @@ export default async function ConversationPage({
   if (!conversation) notFound()
   const [messages, item] = await Promise.all([
     getMessages(id),
-    conversation.item ? getItem(conversation.item) : Promise.resolve(null),
+    conversation.item
+      ? getItem(conversation.item).catch(() => null)
+      : Promise.resolve(null),
   ])
   const other =
     conversation.participants.find((person) => person.id !== me?.id) ??

@@ -172,14 +172,18 @@ REST_FRAMEWORK = {
     "PAGE_SIZE": 20,
     "DEFAULT_SCHEMA_CLASS": "drf_spectacular.openapi.AutoSchema",
     "DEFAULT_THROTTLE_CLASSES": [
-        "rest_framework.throttling.AnonRateThrottle",
-        "rest_framework.throttling.UserRateThrottle",
+        "core.throttling.ProxiedAnonRateThrottle",
+        "core.throttling.ProxiedUserRateThrottle",
     ],
     "DEFAULT_THROTTLE_RATES": {
         "anon": "30/minute",
         "user": "120/minute",
     },
 }
+
+# Token que o servidor do Next envia para a API acreditar no IP do visitante
+# (core.throttling). Vazio: o limite usa o IP da conexão, como antes.
+TROCAI_PROXY_TOKEN = config("TROCAI_PROXY_TOKEN", default="")
 
 # =============================================================================
 # SIMPLE JWT

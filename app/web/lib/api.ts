@@ -1,7 +1,11 @@
 import "server-only"
 
+import { cache } from "react"
+
 import { getAccessToken, getCurrentUser, type AuthUser } from "./auth"
 import type { BookedRange } from "./booked"
+import { nullOn404 } from "./null-on-404"
+import { proxyHeaders } from "./proxy-headers"
 
 export const API_URL =
   process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
@@ -228,9 +232,11 @@ function collectErrorMessages(detail: unknown, path?: string): string[] {
 // cada uma sob o campo certo.
 export class ApiError extends Error {
   fields: Record<string, string>
+  status: number
 
-  constructor(message: string, detail: unknown) {
+  constructor(message: string, detail: unknown, status = 0) {
     super(message)
+    this.status = status
     this.fields = {}
     if (detail && typeof detail === "object" && !Array.isArray(detail)) {
       for (const [key, value] of Object.entries(
@@ -259,6 +265,10 @@ export async function apiRequest<T>(
     headers.set("Content-Type", "application/json")
   }
 
+  for (const [name, value] of Object.entries(await proxyHeaders())) {
+    headers.set(name, value)
+  }
+
   if (auth) {
     const accessToken = await getAccessToken()
     if (accessToken) {
@@ -285,7 +295,7 @@ export async function apiRequest<T>(
     } catch {
       detail = null
     }
-    throw new ApiError(normalizeErrorMessage(detail), detail)
+    throw new ApiError(normalizeErrorMessage(detail), detail, res.status)
   }
 
   if (res.status === 204) {
@@ -306,13 +316,13 @@ async function safeRequest<T>(request: () => Promise<T>, fallback: T) {
   }
 }
 
-export async function getMe() {
+export const getMe = cache(async () => {
   const fallback = await getCurrentUser()
   return safeRequest<AppUser | null>(
     () => apiRequest<AppUser>("/api/accounts/me/"),
     (fallback as AppUser | null) ?? null
   )
-}
+})
 
 export type ItemQuery = {
   search?: string
@@ -373,12 +383,10 @@ export async function getSimilarItems(id: string) {
   return response.results
 }
 
-export async function getItem(id: string) {
-  return safeRequest<ItemSummary | null>(
-    () => apiRequest<ItemSummary>(`/api/items/${id}/`),
-    null
-  )
-}
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getItem = cache((id: string) =>
+  nullOn404(() => apiRequest<ItemSummary>(`/api/items/${id}/`))
+)
 
 export async function getCategories(type?: "tool" | "service") {
   const query = type ? `?type=${type}` : ""
@@ -421,12 +429,10 @@ export async function getConversations() {
   return response.results
 }
 
-export async function getConversation(id: string) {
-  return safeRequest<ConversationEntry | null>(
-    () => apiRequest<ConversationEntry>(`/api/chat/${id}/`),
-    null
-  )
-}
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getConversation = cache((id: string) =>
+  nullOn404(() => apiRequest<ConversationEntry>(`/api/chat/${id}/`))
+)
 
 // A conversa vem inteira (sem paginação), em ordem de envio.
 export async function getMessages(conversationId: string) {
@@ -464,7 +470,7 @@ export async function getReviews(params?: {
   return response.results
 }
 
-export async function getBadges() {
+export const getBadges = cache(async () => {
   return safeRequest<Badges>(
     () => apiRequest<Badges>("/api/accounts/me/badges/"),
     {
@@ -472,7 +478,7 @@ export async function getBadges() {
       loans_action_needed: 0,
     }
   )
-}
+})
 
 export interface PublicUser {
   id: string
@@ -489,16 +495,12 @@ export interface PublicUser {
   borrower_review_count: number
 }
 
-export async function getPublicUser(id: string) {
-  return safeRequest<PublicUser | null>(
-    () => apiRequest<PublicUser>(`/api/accounts/${id}/`),
-    null
-  )
-}
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getPublicUser = cache((id: string) =>
+  nullOn404(() => apiRequest<PublicUser>(`/api/accounts/${id}/`))
+)
 
-export async function getLoan(id: string) {
-  return safeRequest<LoanEntry | null>(
-    () => apiRequest<LoanEntry>(`/api/loans/${id}/`),
-    null
-  )
-}
+// Cacheado por requisição: layout, metadata e página pedem o mesmo objeto.
+export const getLoan = cache((id: string) =>
+  nullOn404(() => apiRequest<LoanEntry>(`/api/loans/${id}/`))
+)

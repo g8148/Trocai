@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server"
 import type { NextRequest } from "next/server"
 
+import { proxyHeadersFor } from "@/lib/client-ip"
 import { loginRedirectPath } from "@/lib/login-redirect"
 
 const API_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
@@ -19,11 +20,20 @@ const PROTECTED_PREFIXES = [
   "/reviews",
 ]
 
-async function tryRefresh(refreshToken: string): Promise<string | null> {
+async function tryRefresh(
+  refreshToken: string,
+  request: NextRequest
+): Promise<string | null> {
   try {
     const res = await fetch(`${API_URL}/api/auth/token/refresh/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...proxyHeadersFor(
+          (name) => request.headers.get(name),
+          process.env.TROCAI_PROXY_TOKEN
+        ),
+      },
       body: JSON.stringify({ refresh: refreshToken }),
     })
     if (!res.ok) return null
@@ -53,7 +63,7 @@ export default async function proxy(request: NextRequest) {
       return NextResponse.redirect(toLogin)
     }
 
-    const newAccess = await tryRefresh(refreshToken)
+    const newAccess = await tryRefresh(refreshToken, request)
     if (!newAccess) {
       return NextResponse.redirect(toLogin)
     }

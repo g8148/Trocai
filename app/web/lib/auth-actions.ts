@@ -4,6 +4,7 @@ import { cookies } from "next/headers"
 import { redirect } from "next/navigation"
 
 import type { AuthUser } from "./auth"
+import { proxyHeaders } from "./proxy-headers"
 
 const BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? "http://localhost:8000"
 const API_OFFLINE_MESSAGE = `Não foi possível conectar a API em ${BASE_URL}. Inicie o backend para testar login e cadastro.`
@@ -95,7 +96,10 @@ export async function loginAction(data: {
   try {
     res = await fetch(`${BASE_URL}/api/auth/login/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await proxyHeaders()),
+      },
       body: JSON.stringify({
         ...(isEmailLogin ? { email: login } : { username: login }),
         password,
@@ -144,7 +148,10 @@ export async function registerAction(data: {
   try {
     res = await fetch(`${BASE_URL}/api/auth/registration/`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: {
+        "Content-Type": "application/json",
+        ...(await proxyHeaders()),
+      },
       body: JSON.stringify(data),
     })
   } catch {

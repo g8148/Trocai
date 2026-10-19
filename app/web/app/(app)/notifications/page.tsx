@@ -9,7 +9,9 @@ export default async function NotificationsPage() {
   // Só os pedidos não lidos cuja troca ainda está pendente ganham Aceitar/Recusar.
   const requests = notifications.filter(isActionableRequest)
   const loans = await Promise.all(
-    requests.map((notification) => getLoan(notification.related_object_id!))
+    requests.map((notification) =>
+      getLoan(notification.related_object_id!).catch(() => null)
+    )
   )
   const actionable = requests
     .filter((_, index) => loans[index]?.available_actions.includes("approve"))

@@ -440,7 +440,8 @@ export async function disputeLoanAction(id: string, reason: string) {
 }
 
 export async function fetchLoanAction(id: string): Promise<LoanEntry | null> {
-  return getLoan(id)
+  // Polling: falha (limite, rede) mantém a tela como está.
+  return getLoan(id).catch(() => null)
 }
 
 export async function changePasswordAction(data: {

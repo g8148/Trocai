@@ -505,6 +505,24 @@ class SeedDemoTests(APITestCase):
         self.assertTrue({'pending', 'approved', 'in_progress', 'returned', 'overdue'} <= statuses)
         self.assertTrue(User.objects.get(email='ana@demo.trocai').check_password('Trocai#2026'))
 
+    def test_seed_demo_only_pending_review_is_anas(self):
+        # Trocas antigas já avaliadas pelos dois: o demo só pede uma avaliação,
+        # a da Ana, para mostrar esse passo.
+        from io import StringIO
+
+        from django.core.management import call_command
+
+        with override_settings(DEBUG=True):
+            call_command('seed_demo', stdout=StringIO())
+
+        missing = set()
+        for loan in Loan.objects.filter(status='returned').select_related('item'):
+            reviewers = set(loan.reviews.values_list('reviewer__email', flat=True))
+            for party in (loan.borrower, loan.lender):
+                if party.email not in reviewers:
+                    missing.add((loan.item.name, party.email))
+        self.assertEqual(missing, {('Kit de pintura residencial', 'ana@demo.trocai')})
+
     def test_seed_demo_without_debug_refuses(self):
         from io import StringIO
 

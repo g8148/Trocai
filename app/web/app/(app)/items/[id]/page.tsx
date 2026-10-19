@@ -79,7 +79,8 @@ export default async function ItemPage({
   const [reviews, similar, owner] = await Promise.all([
     getReviews({ item: item.id }),
     getSimilarItems(item.id),
-    getPublicUser(item.owner.id),
+    // O selo do dono é secundário: sem ele, a página do item continua.
+    getPublicUser(item.owner.id).catch(() => null),
   ])
   // A nota do item vem de quem pegou emprestado; o dono não avalia o próprio item.
   const itemReviews = reviews.filter(
