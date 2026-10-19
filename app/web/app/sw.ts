@@ -3,7 +3,6 @@ import {
   CacheFirst,
   CacheableResponsePlugin,
   ExpirationPlugin,
-  NetworkFirst,
   NetworkOnly,
   Serwist,
   StaleWhileRevalidate,
@@ -17,17 +16,12 @@ declare global {
 
 declare const self: ServiceWorkerGlobalScope
 
-const privatePagePrefixes = [
-  "/account",
-  "/chat",
-  "/items/",
-  "/loans",
-  "/notifications",
-  "/reports",
-  "/reviews",
-  "/search",
-]
+const STATIC_CACHE = "trocai-static-v2"
+const MEDIA_CACHE = "trocai-media-v2"
+const KEPT_CACHES = [STATIC_CACHE, MEDIA_CACHE]
 
+// Páginas nunca vão para o cache: o HTML renderizado no servidor carrega
+// dados da sessão, e um aparelho compartilhado não pode mostrar isso offline.
 const runtimeCaching = [
   {
     matcher: ({ request, url }: { request: Request; url: URL }) =>
@@ -35,16 +29,13 @@ const runtimeCaching = [
     handler: new NetworkOnly(),
   },
   {
-    matcher: ({ request, url }: { request: Request; url: URL }) =>
-      request.mode === "navigate" &&
-      (url.pathname === "/" ||
-        privatePagePrefixes.some((prefix) => url.pathname.startsWith(prefix))),
+    matcher: ({ request }: { request: Request }) => request.mode === "navigate",
     handler: new NetworkOnly(),
   },
   {
     matcher: ({ url }: { url: URL }) => url.pathname.startsWith("/_next/static/"),
     handler: new CacheFirst({
-      cacheName: "trocai-static-v1",
+      cacheName: STATIC_CACHE,
       plugins: [
         new ExpirationPlugin({ maxEntries: 128, maxAgeSeconds: 60 * 60 * 24 * 30 }),
       ],
@@ -53,21 +44,10 @@ const runtimeCaching = [
   {
     matcher: ({ url }: { url: URL }) => url.pathname.startsWith("/media/"),
     handler: new StaleWhileRevalidate({
-      cacheName: "trocai-media-v1",
-      plugins: [
-        new CacheableResponsePlugin({ statuses: [0, 200] }),
-        new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 }),
-      ],
-    }),
-  },
-  {
-    matcher: ({ request }: { request: Request }) => request.mode === "navigate",
-    handler: new NetworkFirst({
-      cacheName: "trocai-pages-v1",
-      networkTimeoutSeconds: 4,
+      cacheName: MEDIA_CACHE,
       plugins: [
         new CacheableResponsePlugin({ statuses: [200] }),
-        new ExpirationPlugin({ maxEntries: 30, maxAgeSeconds: 60 * 60 * 24 }),
+        new ExpirationPlugin({ maxEntries: 80, maxAgeSeconds: 60 * 60 * 24 * 7 }),
       ],
     }),
   },
@@ -90,6 +70,19 @@ const serwist = new Serwist({
       },
     ],
   },
+})
+
+// Remove caches de versões anteriores (inclusive o antigo trocai-pages-v1).
+self.addEventListener("activate", (event) => {
+  event.waitUntil(
+    caches.keys().then((names) =>
+      Promise.all(
+        names
+          .filter((name) => !KEPT_CACHES.includes(name) && !name.startsWith("serwist-"))
+          .map((name) => caches.delete(name)),
+      ),
+    ),
+  )
 })
 
 serwist.addEventListeners()

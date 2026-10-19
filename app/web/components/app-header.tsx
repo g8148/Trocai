@@ -1,14 +1,14 @@
 import Link from "next/link"
 import { Bell, MessageCircle, Search } from "lucide-react"
 
-import type { AppUser } from "@/lib/api"
+import type { HeaderUser } from "@/lib/api"
 import { AppLogo } from "@/components/app-logo"
 import { AppNavSheetTrigger } from "@/components/app-nav-sheet"
 import { DesktopCategoryLinks } from "@/components/desktop-category-links"
 import { DesktopSearchBar } from "@/components/desktop-search-bar"
 import { DesktopUserMenu } from "@/components/desktop-user-menu"
 
-export function AppHeader({ user }: { user: AppUser | null }) {
+export function AppHeader({ user }: { user: HeaderUser | null }) {
   return (
     <header className="sticky top-0 z-30 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/90">
       <div className="mx-auto flex h-14 max-w-[1180px] items-center gap-3 px-4 lg:h-16 lg:px-6">

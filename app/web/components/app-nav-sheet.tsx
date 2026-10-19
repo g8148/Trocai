@@ -4,7 +4,7 @@ import { useState, useTransition } from "react"
 import { usePathname, useRouter } from "next/navigation"
 import { Bell, Home, LogOut, Menu, MessageCircle, UserRound } from "lucide-react"
 
-import type { AppUser } from "@/lib/api"
+import type { AppUser, HeaderUser } from "@/lib/api"
 import { updateUserStatusAction } from "@/lib/app-actions"
 import { logoutAction } from "@/lib/auth-actions"
 import { Button } from "@/components/ui/button"
@@ -13,7 +13,7 @@ import { Sheet, SheetContent, SheetTitle, SheetTrigger } from "@/components/ui/s
 import { cn } from "@/lib/utils"
 
 interface AppNavSheetProps {
-  user: AppUser | null
+  user: HeaderUser | null
 }
 
 const USER_STATUSES = [
@@ -108,7 +108,7 @@ function SimpleLinkItem({
   )
 }
 
-function NavSheetContent({ user }: { user: AppUser | null }) {
+function NavSheetContent({ user }: { user: HeaderUser | null }) {
   const pathname = usePathname()
   const [open, setOpen] = useState(false)
   const [isPending, startTransition] = useTransition()
@@ -139,7 +139,7 @@ function NavSheetContent({ user }: { user: AppUser | null }) {
                 {user.avatar ? (
                   <img
                     src={user.avatar}
-                    alt={user.first_name || user.username}
+                    alt={user.first_name}
                     className="h-full w-full object-cover"
                   />
                 ) : (
@@ -148,9 +148,7 @@ function NavSheetContent({ user }: { user: AppUser | null }) {
               </div>
 
               <p className="text-sm font-semibold text-[#182034]">
-                {user.first_name
-                  ? `${user.first_name}${user.last_name ? ` ${user.last_name}` : ""}`
-                  : user.username}
+                {user.first_name}
               </p>
 
               <div className="flex w-full rounded-xl bg-[#f1f3f6] p-1">

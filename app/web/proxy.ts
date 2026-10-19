@@ -7,10 +7,12 @@ const ACCESS_MAX_AGE = 30 * 60
 const AUTH_ONLY = ["/login", "/register", "/forgot-password"]
 const PROTECTED_PREFIXES = [
   "/search",
-  "/notifications",
-  "/account",
-  "/chat",
   "/items",
+  "/loans",
+  "/chat",
+  "/account",
+  "/users",
+  "/notifications",
   "/reports",
   "/reviews",
 ]

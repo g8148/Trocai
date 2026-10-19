@@ -3,7 +3,7 @@
 import Link from "next/link"
 import { UserRound } from "lucide-react"
 
-import type { AppUser } from "@/lib/api"
+import type { HeaderUser } from "@/lib/api"
 import { logoutAction } from "@/lib/auth-actions"
 import { Button } from "@/components/ui/button"
 import {
@@ -15,7 +15,7 @@ import {
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu"
 
-export function DesktopUserMenu({ user }: { user: AppUser | null }) {
+export function DesktopUserMenu({ user }: { user: HeaderUser | null }) {
   if (!user) {
     return (
       <Button asChild size="sm">
@@ -32,7 +32,7 @@ export function DesktopUserMenu({ user }: { user: AppUser | null }) {
             {user.avatar ? (
               <img
                 src={user.avatar}
-                alt={user.first_name || user.username}
+                alt={user.first_name}
                 className="h-full w-full object-cover"
               />
             ) : (
@@ -43,10 +43,7 @@ export function DesktopUserMenu({ user }: { user: AppUser | null }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-48">
         <DropdownMenuLabel className="font-normal">
-          <p className="text-sm font-medium text-black">
-            {user.first_name} {user.last_name}
-          </p>
-          <p className="text-xs text-muted-foreground">{user.email}</p>
+          <p className="text-sm font-medium text-black">{user.first_name}</p>
         </DropdownMenuLabel>
         <DropdownMenuSeparator />
         <DropdownMenuItem asChild>

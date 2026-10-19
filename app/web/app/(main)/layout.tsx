@@ -11,7 +11,13 @@ export default async function MainLayout({
 
   return (
     <div className="relative flex min-h-svh flex-col">
-      <AppHeader user={user} />
+      <AppHeader
+        user={
+          user
+            ? { first_name: user.first_name, avatar: user.avatar, status: user.status }
+            : null
+        }
+      />
       <main className="mx-auto w-full max-w-[1180px] flex-1 lg:px-6">
         {children}
       </main>
