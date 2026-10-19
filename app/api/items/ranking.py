@@ -7,6 +7,7 @@ de um item mal avaliado que está mais perto.
 """
 
 import math
+from typing import NamedTuple
 
 from django.db.models import Avg, Count, F
 
@@ -108,12 +109,18 @@ def proximity_for(item, user):
     return {"distance_km": coarse_distance_km(distance), "within_radius": within}
 
 
-def rank_by_proximity(queryset, user):
-    """Ordena o queryset para o usuário e devolve (ids_ordenados, proximidade).
+class Scored(NamedTuple):
+    score: float
+    within_radius: bool
+    distance_km: float
+
+
+def score_items(queryset, user):
+    """Pontuação de cada item do queryset para o usuário: {id: Scored}.
 
     `queryset` precisa vir anotado com `avg_item_rating` e `num_reviews`.
-    `proximidade` mapeia id do item → {"distance_km", "within_radius"}.
     Itens do próprio usuário e de donos sem coordenadas ficam de fora.
+    `distance_km` já vem grosseiro, pronto para exibir.
     """
     radius = max(user.search_radius_km, 1)
 
@@ -131,8 +138,7 @@ def rank_by_proximity(queryset, user):
     )
     owner_rating = _owner_reputation({row["owner_id"] for row in rows})
 
-    ranked = []
-    proximity = {}
+    scored = {}
     for row in rows:
         distance, within = _proximity(user, row["owner__latitude"], row["owner__longitude"])
         item_score = score(
@@ -141,11 +147,25 @@ def rank_by_proximity(queryset, user):
             _bayesian(row["avg_item_rating"], row["num_reviews"]),
             owner_rating.get(row["owner_id"], PRIOR_MEAN),
         )
-        ranked.append((not within, -item_score, row["id"]))
-        proximity[row["id"]] = {
-            "distance_km": coarse_distance_km(distance),
-            "within_radius": within,
-        }
+        scored[row["id"]] = Scored(item_score, within, coarse_distance_km(distance))
+    return scored
 
-    ranked.sort()
-    return [item_id for _, _, item_id in ranked], proximity
+
+def proximity_map(scored):
+    """{id: {"distance_km", "within_radius"}}, o formato do contexto do serializer."""
+    return {
+        item_id: {"distance_km": s.distance_km, "within_radius": s.within_radius}
+        for item_id, s in scored.items()
+    }
+
+
+def rank_by_proximity(queryset, user):
+    """Ordena o queryset para o usuário e devolve (ids_ordenados, proximidade).
+
+    `queryset` precisa vir anotado com `avg_item_rating` e `num_reviews`.
+    `proximidade` mapeia id do item → {"distance_km", "within_radius"}.
+    Itens do próprio usuário e de donos sem coordenadas ficam de fora.
+    """
+    scored = score_items(queryset, user)
+    ordered = sorted(scored, key=lambda i: (not scored[i].within_radius, -scored[i].score, i))
+    return ordered, proximity_map(scored)

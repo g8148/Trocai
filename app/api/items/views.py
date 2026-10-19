@@ -5,6 +5,7 @@ import uuid
 from django.core.files.storage import default_storage
 from django.db import transaction
 from django.db.models import Avg, Case, Count, F, IntegerField, Q, Value, When
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
@@ -12,8 +13,14 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
 from .models import Category, Item
-from .ranking import proximity_for, rank_by_proximity
-from .serializers import CategorySerializer, ImageUploadSerializer, ItemSerializer
+from .ranking import proximity_for, proximity_map, rank_by_proximity, score_items
+from .recommendations import recommended_for, similar_to
+from .serializers import (
+    CategorySerializer,
+    ImageUploadSerializer,
+    ItemSerializer,
+    RecommendedItemSerializer,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -210,3 +217,50 @@ class ItemImageUploadView(generics.GenericAPIView):
         path = default_storage.save(f"items/{request.user.id}/{filename}", file)
         url = request.build_absolute_uri(default_storage.url(path))
         return Response({"url": url}, status=status.HTTP_201_CREATED)
+
+
+def _serialize_recommendations(view, pairs):
+    """Serializa [(item_id, reason)] na ordem dada, com distância e motivo."""
+    ids = [item_id for item_id, _ in pairs]
+    items = _annotate_item_rating(
+        Item.objects.select_related("owner", "subcategory", "subcategory__category")
+        .prefetch_related("images")
+        .filter(id__in=ids)
+    )
+    by_id = {item.id: item for item in items}
+    context = view.get_serializer_context()
+    context["reasons"] = dict(pairs)
+    context["proximity"] = proximity_map(score_items(items, view.request.user)) if ids else {}
+    return RecommendedItemSerializer(
+        [by_id[item_id] for item_id in ids], many=True, context=context
+    ).data
+
+
+@extend_schema(tags=["Itens"], responses=RecommendedItemSerializer(many=True))
+class RecommendedItemsView(generics.GenericAPIView):
+    """Início: "Recomendados para você" ou, sem histórico, "Populares perto de você"."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = RecommendedItemSerializer
+
+    def get(self, request):
+        mode, pairs = recommended_for(request.user)
+        return Response({"mode": mode, "results": _serialize_recommendations(self, pairs)})
+
+
+@extend_schema(tags=["Itens"], responses=RecommendedItemSerializer(many=True))
+class SimilarItemsView(generics.GenericAPIView):
+    """Item: "Quem pegou isso também pegou" e "Parecidos perto de você"."""
+
+    permission_classes = [permissions.IsAuthenticated]
+    serializer_class = RecommendedItemSerializer
+
+    def get(self, request, pk):
+        # Mesma visibilidade do detalhe: pausado só para o dono.
+        item = get_object_or_404(
+            Item.objects.select_related("subcategory").filter(is_deleted=False),
+            Q(is_active=True) | Q(owner=request.user),
+            pk=pk,
+        )
+        pairs = similar_to(item, request.user)
+        return Response({"results": _serialize_recommendations(self, pairs)})

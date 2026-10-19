@@ -8,7 +8,13 @@ import { SearchHero } from "@/components/home/search-hero"
 import { EmptyState } from "@/components/trocai/empty-state"
 import { ItemCard } from "@/components/trocai/item-card"
 import { Wordmark } from "@/components/trocai/wordmark"
-import { getCategories, getItems, getLoans, getMe } from "@/lib/api"
+import {
+  getCategories,
+  getItems,
+  getLoans,
+  getMe,
+  getRecommended,
+} from "@/lib/api"
 
 export default async function HomePage() {
   const [me, categories, loans] = await Promise.all([
@@ -18,7 +24,9 @@ export default async function HomePage() {
   ])
   const hasLocation = Boolean(me?.latitude && me?.longitude)
   const radius = me?.search_radius_km ?? 5
-  const items = hasLocation ? await getItems({ nearby: true }) : []
+  const [items, recommended] = hasLocation
+    ? await Promise.all([getItems({ nearby: true }), getRecommended()])
+    : [[], null]
 
   return (
     <div className="flex flex-col gap-6 px-4 pt-4 pb-8 lg:gap-8 lg:px-0 lg:pt-10">
@@ -85,7 +93,24 @@ export default async function HomePage() {
             />
           )}
         </section>
-      ) : (
+      ) : null}
+
+      {recommended && recommended.results.length > 0 ? (
+        <section className="flex flex-col gap-4 lg:border-t lg:border-line lg:pt-6">
+          <h2 className="text-xl font-bold text-ink lg:text-2xl">
+            {recommended.mode === "personal"
+              ? "Recomendados para você"
+              : "Populares perto de você"}
+          </h2>
+          <div className="grid grid-cols-2 gap-x-4 gap-y-6 lg:grid-cols-4 lg:gap-x-6">
+            {recommended.results.map((item) => (
+              <ItemCard key={item.id} item={item} reason={item.reason.label} />
+            ))}
+          </div>
+        </section>
+      ) : null}
+
+      {hasLocation ? null : (
         <EmptyState
           icon={MapPin}
           title="Cadastre seu endereço para ver o que está perto"

@@ -345,6 +345,31 @@ export async function getItems(query: ItemQuery = {}) {
   return (await getItemsPage(query, 100)).results
 }
 
+export type RecommendationCode =
+  "because_borrowed" | "also_borrowed" | "similar_nearby" | "popular_nearby"
+
+export type RecommendedItem = ItemSummary & {
+  reason: { code: RecommendationCode; label: string }
+}
+
+export async function getRecommended() {
+  return safeRequest<{
+    mode: "personal" | "popular"
+    results: RecommendedItem[]
+  }>(() => apiRequest(`/api/items/recommended/`), {
+    mode: "popular",
+    results: [],
+  })
+}
+
+export async function getSimilarItems(id: string) {
+  const response = await safeRequest<{ results: RecommendedItem[] }>(
+    () => apiRequest(`/api/items/${id}/similar/`),
+    { results: [] }
+  )
+  return response.results
+}
+
 export async function getItem(id: string) {
   return safeRequest<ItemSummary | null>(
     () => apiRequest<ItemSummary>(`/api/items/${id}/`),

@@ -323,6 +323,24 @@ class Command(BaseCommand):
                      Loan.objects.filter(item=items["Lavadora de alta pressão"], borrower=ana).first(), read=True)
         self._loan(items, users, "Nível a laser", "joel", "cancelled", 2, 2)
 
+        # Quem pegou a furadeira também pegou o nível e as chaves: alimenta
+        # "Quem pegou isso também pegou" na tela da furadeira.
+        self._loan(items, users, "Nível a laser", "joel", "returned", -60, 2,
+                   actual_return_date=now - timedelta(days=58))
+        self._loan(items, users, "Nível a laser", "rita", "returned", -45, 2,
+                   actual_return_date=now - timedelta(days=43))
+        self._loan(items, users, "Jogo de chaves de fenda e Philips", "joel", "returned", -50, 3,
+                   actual_return_date=now - timedelta(days=47))
+
+        # Ana perguntou das chaves sem pedir: o Início recomenda outras
+        # ferramentas manuais ("Parecido com o que você procurou").
+        chaves = items["Jogo de chaves de fenda e Philips"]
+        conversation = get_or_create_conversation(chaves, ana, chaves.owner)
+        Message.objects.create(conversation=conversation, sender=ana,
+                               content="Oi, Rita! As chaves têm a Philips pequena?")
+        Message.objects.create(conversation=conversation, sender=chaves.owner,
+                               content="Têm sim, da menor até a grande.")
+
         disputed = self._loan(items, users, "Marreta de 5 kg", "rita", "disputed", -10, 3, [
             ("lender", "O cabo voltou rachado."),
             ("borrower", "Já estava assim quando peguei."),

@@ -192,3 +192,13 @@ class ImageUploadSerializer(serializers.Serializer):
         if file.size > 5 * 1024 * 1024:
             raise serializers.ValidationError("Imagem deve ter no maximo 5MB.")
         return file
+
+
+class RecommendedItemSerializer(ItemSerializer):
+    reason = serializers.SerializerMethodField()
+
+    class Meta(ItemSerializer.Meta):
+        fields = ItemSerializer.Meta.fields + ["reason"]
+
+    def get_reason(self, obj) -> dict:
+        return self.context["reasons"][obj.id]

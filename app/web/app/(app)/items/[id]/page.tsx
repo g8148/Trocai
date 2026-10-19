@@ -18,13 +18,20 @@ import { DistanceChip } from "@/components/trocai/distance-chip"
 import { ItemCard } from "@/components/trocai/item-card"
 import { NeighborBadge } from "@/components/trocai/neighbor-badge"
 import { Rating } from "@/components/trocai/rating"
-import { getItem, getItems, getMe, getPublicUser, getReviews } from "@/lib/api"
+import {
+  getItem,
+  getMe,
+  getPublicUser,
+  getReviews,
+  getSimilarItems,
+} from "@/lib/api"
 import {
   AVAILABILITY_LABEL,
   CONDITION_LABEL,
   SEGREGATION_HINT,
   SEGREGATION_LABEL,
 } from "@/lib/labels"
+import { splitSimilar } from "@/lib/recommendations"
 import { cn } from "@/lib/utils"
 
 export async function generateMetadata({
@@ -69,21 +76,16 @@ export default async function ItemPage({
   if (!item) notFound()
 
   const isOwner = me?.id === item.owner.id
-  const [reviews, nearby, owner] = await Promise.all([
+  const [reviews, similar, owner] = await Promise.all([
     getReviews({ item: item.id }),
-    isOwner ? Promise.resolve([]) : getItems({ nearby: true }),
+    getSimilarItems(item.id),
     getPublicUser(item.owner.id),
   ])
   // A nota do item vem de quem pegou emprestado; o dono não avalia o próprio item.
   const itemReviews = reviews.filter(
     (review) => review.reviewer.id !== item.owner.id
   )
-  const related = nearby
-    .filter(
-      (other) =>
-        other.id !== item.id && other.category_name === item.category_name
-    )
-    .slice(0, 6)
+  const { alsoBorrowed, similarNearby } = splitSimilar(similar)
   const available = item.availability === "available"
   const canRequest =
     available || (item.allow_reservation && item.availability !== "unavailable")
@@ -208,18 +210,23 @@ export default async function ItemPage({
         </div>
 
         <div className="flex flex-col gap-2 lg:col-span-5">
-          {related.length > 0 ? (
-            <>
-              <h2 className="text-xl font-bold text-ink lg:text-2xl">
-                Também perto de você
-              </h2>
-              <div className="flex flex-col divide-y divide-line">
-                {related.map((other) => (
-                  <ItemCard key={other.id} item={other} variant="row" />
-                ))}
-              </div>
-            </>
-          ) : null}
+          {[
+            { title: "Quem pegou isso também pegou", items: alsoBorrowed },
+            { title: "Parecidos perto de você", items: similarNearby },
+          ].map((group) =>
+            group.items.length > 0 ? (
+              <section key={group.title} className="flex flex-col gap-2">
+                <h2 className="text-xl font-bold text-ink lg:text-2xl">
+                  {group.title}
+                </h2>
+                <div className="flex flex-col divide-y divide-line">
+                  {group.items.slice(0, 6).map((other) => (
+                    <ItemCard key={other.id} item={other} variant="row" />
+                  ))}
+                </div>
+              </section>
+            ) : null
+          )}
           {!isOwner ? (
             <Link
               href={`/reports/new?item=${item.id}`}
