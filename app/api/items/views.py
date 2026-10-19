@@ -12,7 +12,7 @@ from rest_framework import generics, permissions, serializers, status
 from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
-from loans.views import IN_USE_STATUSES, OPEN_STATUSES
+from loans.views import IN_HAND_STATUSES, OPEN_STATUSES
 
 from .models import Category, Item
 from .ranking import (
@@ -160,9 +160,9 @@ class ItemListCreateView(generics.ListCreateAPIView):
 def _booked_ranges(item):
     """Períodos ocupados por empréstimos em aberto, para o calendário do pedido.
 
-    Mesma regra do conflito de datas em loans.views: um empréstimo em uso e já
-    vencido segue ocupando o item até voltar, então fica sem fim (end=None).
-    Só datas: nada de quem pediu.
+    Mesma regra do conflito de datas em loans.views: um item já retirado e
+    vencido segue ocupado até voltar, então fica sem fim (end=None). Períodos
+    que já passaram ficam de fora. Só datas: nada de quem pediu.
     """
     now = timezone.now()
     field = serializers.DateTimeField()
@@ -170,11 +170,13 @@ def _booked_ranges(item):
     for loan in item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False).order_by(
         "pickup_date"
     ):
-        open_ended = loan.status in IN_USE_STATUSES and loan.expected_return_date <= now
+        overdue = loan.expected_return_date <= now
+        if overdue and loan.status not in IN_HAND_STATUSES:
+            continue
         ranges.append(
             {
                 "start": field.to_representation(loan.pickup_date),
-                "end": None if open_ended else field.to_representation(loan.expected_return_date),
+                "end": None if overdue else field.to_representation(loan.expected_return_date),
             }
         )
     return ranges

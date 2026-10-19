@@ -171,7 +171,11 @@ def recommended_for(user, limit=LIMIT):
     popular = [p for p in _popular(queryset, rows, scored, limit) if p[0] not in chosen]
     if not result:
         return "popular", popular
-    return "personal", result + popular[: limit - len(result)]
+    # Os afins na frente dos populares, mas emprestados sempre depois dos
+    # disponíveis (sort estável: mantém a ordem de cada grupo).
+    combined = result + popular[: limit - len(result)]
+    combined.sort(key=lambda pair: _unavailable_first_key(rows[pair[0]]["availability"]))
+    return "personal", combined
 
 
 def similar_to(item, user, limit=LIMIT):

@@ -4,7 +4,9 @@ from django.core.management.base import BaseCommand
 from django.db import transaction
 from django.utils import timezone
 
+from items.models import Item
 from loans.models import Loan
+from loans.views import sync_item_availability
 from notifications.models import Notification
 
 REMINDER_WINDOW = timedelta(hours=24)
@@ -23,8 +25,9 @@ def _notify(recipient, notification_type, title, message, loan):
 
 class Command(BaseCommand):
     help = (
-        "Envia o lembrete de devolução (24 h antes) e marca como atrasados os "
-        "empréstimos vencidos. Idempotente: pode rodar quantas vezes quiser."
+        "Envia o lembrete de devolução (24 h antes), marca como atrasados os "
+        "empréstimos vencidos, expira os aceitos que ninguém retirou e atualiza "
+        "a disponibilidade dos itens com retirada no dia. Idempotente."
     )
 
     def handle(self, *args, **options):
@@ -44,10 +47,26 @@ class Command(BaseCommand):
             ).values_list("id", flat=True)
         )
 
+        approved = Loan.objects.filter(status=Loan.StatusChoices.APPROVED, is_deleted=False)
+        expired_ids = list(
+            approved.filter(expected_return_date__lt=now).values_list("id", flat=True)
+        )
+        due_item_ids = set(
+            approved.filter(pickup_date__lte=now, expected_return_date__gte=now)
+            .exclude(item__availability=Item.AvailabilityChoices.BORROWED)
+            .values_list("item_id", flat=True)
+        )
+
         overdue = sum(self._mark_overdue(pk, now) for pk in overdue_ids)
         reminders = sum(self._send_reminder(pk, now) for pk in reminder_ids)
+        expired = sum(self._expire_unpicked(pk, now) for pk in expired_ids)
+        for item_id in due_item_ids:
+            self._sync_item(item_id)
 
-        self.stdout.write(f"lembretes={reminders} atrasos={overdue}")
+        self.stdout.write(
+            f"lembretes={reminders} atrasos={overdue} expirados={expired} "
+            f"retiradas={len(due_item_ids)}"
+        )
 
     # Cada empréstimo é relido com lock e com o filtro de novo: se outra
     # execução (ou uma devolução) chegou antes, ele simplesmente é pulado.
@@ -115,3 +134,38 @@ class Command(BaseCommand):
             loan,
         )
         return 1
+
+    # Aceito e nunca retirado até a data de devolução: o pedido expira, para o
+    # item não ficar preso (o dono não tem como encerrar um aceito).
+    @transaction.atomic
+    def _expire_unpicked(self, pk, now) -> int:
+        loan = (
+            Loan.objects.select_for_update()
+            .select_related("item", "borrower", "lender")
+            .filter(
+                pk=pk,
+                status=Loan.StatusChoices.APPROVED,
+                is_deleted=False,
+                expected_return_date__lt=now,
+            )
+            .first()
+        )
+        if loan is None:
+            return 0
+
+        loan.status = Loan.StatusChoices.CANCELLED
+        loan.save(update_fields=["status", "updated_at"])
+        sync_item_availability(loan.item)
+
+        message = (
+            f"O pedido de {loan.item.name} expirou: a retirada não foi confirmada "
+            "até a data de devolução."
+        )
+        _notify(loan.borrower, Notification.TypeChoices.SYSTEM, "Pedido expirado", message, loan)
+        _notify(loan.lender, Notification.TypeChoices.SYSTEM, "Pedido expirado", message, loan)
+        return 1
+
+    # Chegou o dia de uma retirada já aceita: o item passa a constar emprestado.
+    @transaction.atomic
+    def _sync_item(self, item_id):
+        sync_item_availability(Item(pk=item_id))

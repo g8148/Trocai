@@ -12,4 +12,10 @@ describe("loginRedirectPath", () => {
   it("no início não precisa de next", () => {
     expect(loginRedirectPath("/", "")).toBe("/login")
   })
+
+  it("início com busca guarda a busca", () => {
+    expect(loginRedirectPath("/", "?q=furadeira")).toBe(
+      "/login?next=%2F%3Fq%3Dfuradeira"
+    )
+  })
 })

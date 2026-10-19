@@ -206,6 +206,17 @@ class RecommendedTests(RecommendationTestCase):
             ['because_borrowed', 'popular_nearby'],
         )
 
+    def test_recommended_top_up_keeps_available_first(self):
+        self._history()
+        self._item(self.marina, 'Afim emprestado', self.a1, availability='borrowed')
+        joel = self._user('joel', None)
+        popular = self._item(self.marina, 'Popular livre', self.b1)
+        self._loan(popular, joel)
+
+        self.assertEqual(
+            self._names(self._get()['results']), ['Popular livre', 'Afim emprestado']
+        )
+
     def test_recommended_unauthenticated_returns_401(self):
         self.client.force_authenticate(user=None)
         self.assertEqual(

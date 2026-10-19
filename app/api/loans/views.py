@@ -39,14 +39,6 @@ OPEN_STATUSES = [
 ]
 
 
-IN_USE_STATUSES = [
-    Loan.StatusChoices.APPROVED,
-    Loan.StatusChoices.IN_PROGRESS,
-    Loan.StatusChoices.OVERDUE,
-    Loan.StatusChoices.DISPUTED,
-]
-
-
 def _close_request_notifications(loan):
     # O pedido foi respondido ou cancelado: o aviso não pede mais ação.
     Notification.objects.filter(
@@ -73,7 +65,8 @@ def sync_item_availability(item):
     futuras já aceitas, reservado; sem nada em aberto, disponível. O lock na
     linha do item serializa o cálculo com pedidos e outras transições.
     """
-    item = Item.objects.select_for_update().get(pk=item.pk)
+    # no_key: não trava inserts que só referenciam o item (conversa, foto).
+    item = Item.objects.select_for_update(no_key=True).get(pk=item.pk)
     if item.is_deleted:
         return item
     loans = item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False)
@@ -82,12 +75,14 @@ def sync_item_availability(item):
         | Q(status=Loan.StatusChoices.APPROVED, pickup_date__lte=timezone.now())
     )
     if in_hand.exists():
-        item.availability = Item.AvailabilityChoices.BORROWED
+        availability = Item.AvailabilityChoices.BORROWED
     elif loans.exists():
-        item.availability = Item.AvailabilityChoices.RESERVED
+        availability = Item.AvailabilityChoices.RESERVED
     else:
-        item.availability = Item.AvailabilityChoices.AVAILABLE
-    item.save()
+        availability = Item.AvailabilityChoices.AVAILABLE
+    if item.availability != availability:
+        item.availability = availability
+        item.save(update_fields=["availability", "updated_at"])
     return item
 
 
@@ -146,12 +141,13 @@ class LoanListCreateView(generics.ListCreateAPIView):
 
         pickup = serializer.validated_data["pickup_date"]
         expected = serializer.validated_data["expected_return_date"]
-        # Empréstimo em uso e já vencido continua ocupando o item até voltar.
+        # Item já retirado e vencido continua ocupando o item até voltar. Um
+        # aceito que ninguém retirou vale só pelas próprias datas.
         overlaps = (
             item.loans.filter(status__in=OPEN_STATUSES, is_deleted=False, pickup_date__lt=expected)
             .filter(
                 Q(expected_return_date__gt=pickup)
-                | Q(status__in=IN_USE_STATUSES, expected_return_date__lte=timezone.now())
+                | Q(status__in=IN_HAND_STATUSES, expected_return_date__lte=timezone.now())
             )
             .exists()
         )

@@ -405,12 +405,44 @@ class LoanDeadlineTests(LoanTestBase):
         self.assertEqual(Notification.objects.filter(type='return_overdue').count(), 2)
 
     def test_deadlines_ignores_returned_and_cancelled(self):
-        for loan_status in ('returned', 'cancelled', 'approved'):
+        for loan_status in ('returned', 'cancelled'):
             self._set(loan_status, -timedelta(hours=1))
             self._run()
             self.loan.refresh_from_db()
             self.assertEqual(self.loan.status, loan_status)
         self.assertEqual(Notification.objects.count(), 0)
+
+    def test_deadlines_expires_unpicked_approved_loan(self):
+        # Aceito e nunca retirado: passou a data de devolução, o pedido expira
+        # e o item volta a receber pedidos.
+        self._set('approved', -timedelta(hours=1))
+        self.item_available.availability = 'reserved'
+        self.item_available.save()
+
+        self._run(times=2)
+
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'cancelled')
+        expired = Notification.objects.filter(type='system', title='Pedido expirado')
+        self.assertEqual({n.recipient for n in expired}, {self.borrower, self.lender})
+        self.assertEqual(expired.count(), 2)
+        self.item_available.refresh_from_db()
+        self.assertEqual(self.item_available.availability, 'available')
+
+    def test_deadlines_marks_item_borrowed_when_pickup_due(self):
+        self.loan.status = 'approved'
+        self.loan.pickup_date = self.now - timedelta(hours=1)
+        self.loan.expected_return_date = self.now + timedelta(days=2)
+        self.loan.save()
+        self.item_available.availability = 'reserved'
+        self.item_available.save()
+
+        self._run()
+
+        self.item_available.refresh_from_db()
+        self.assertEqual(self.item_available.availability, 'borrowed')
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'approved')
 
     def test_deadlines_prints_counts(self):
         self._set('in_progress', -timedelta(hours=1))
@@ -699,7 +731,7 @@ class LoanAvailabilitySyncTests(LoanTestBase):
 
         locked = [
             q['sql'] for q in queries.captured_queries
-            if 'FOR UPDATE' in q['sql'] and '"items_item"' in q['sql'].split('FROM')[1]
+            if 'FOR NO KEY UPDATE' in q['sql'] and '"items_item"' in q['sql'].split('FROM')[1]
         ]
         self.assertTrue(locked)
 
@@ -713,6 +745,9 @@ class ItemBookedRangesTests(LoanTestBase):
             item=self.item_available, borrower=other, lender=self.lender, status='cancelled',
             pickup_date='2026-05-01T10:00:00Z', expected_return_date='2026-05-03T10:00:00Z',
         )
+        Loan.objects.filter(pk=self.loan.pk).update(
+            pickup_date='2099-04-10T10:00:00Z', expected_return_date='2099-04-20T10:00:00Z',
+        )
         self.client.force_authenticate(user=other)
 
         response = self.client.get(f'/api/items/{self.item_available.id}/')
@@ -721,8 +756,8 @@ class ItemBookedRangesTests(LoanTestBase):
         self.assertEqual(len(response.data['booked_ranges']), 1)
         booked = response.data['booked_ranges'][0]
         self.assertEqual(set(booked), {'start', 'end'})
-        self.assertTrue(booked['start'].startswith('2026-04-10'))
-        self.assertTrue(booked['end'].startswith('2026-04-20'))
+        self.assertTrue(booked['start'].startswith('2099-04-10'))
+        self.assertTrue(booked['end'].startswith('2099-04-20'))
 
     def test_item_detail_overdue_loan_is_open_ended(self):
         Loan.objects.filter(pk=self.loan.pk).update(status='overdue')
@@ -736,3 +771,49 @@ class ItemBookedRangesTests(LoanTestBase):
         self.client.force_authenticate(user=self.borrower)
         response = self.client.get('/api/items/')
         self.assertNotIn('booked_ranges', response.data['results'][0])
+
+
+
+class StaleApprovedLoanTests(LoanTestBase):
+    def test_create_loan_after_stale_approved_loan_returns_201(self):
+        # Aceito, nunca retirado e com a data já passada: não ocupa o futuro.
+        past = timezone.now() - timedelta(days=3)
+        Loan.objects.filter(pk=self.loan.pk).update(
+            status='approved', pickup_date=past, expected_return_date=past + timedelta(days=1),
+        )
+        other = User.objects.create_user(
+            username='outro2', email='o2@test.com', password='senha123', cpf='777.777.777-72',
+        )
+        self.client.force_authenticate(user=other)
+        start = timezone.now() + timedelta(days=2)
+
+        response = self.client.post('/api/loans/', {
+            'item': str(self.item_available.id),
+            'pickup_date': start.isoformat(),
+            'expected_return_date': (start + timedelta(days=1)).isoformat(),
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED, response.data)
+
+    def test_booked_ranges_skip_past_and_stale_approved(self):
+        past = timezone.now() - timedelta(days=3)
+        Loan.objects.filter(pk=self.loan.pk).update(
+            status='approved', pickup_date=past, expected_return_date=past + timedelta(days=1),
+        )
+        self.client.force_authenticate(user=self.borrower)
+
+        response = self.client.get(f'/api/items/{self.item_available.id}/')
+
+        self.assertEqual(response.data['booked_ranges'], [])
+
+    def test_sync_item_availability_skips_save_when_unchanged(self):
+        from loans.views import sync_item_availability
+
+        Item.objects.filter(pk=self.item_available.pk).update(availability='reserved')
+        self.item_available.refresh_from_db()
+        before = self.item_available.updated_at
+
+        sync_item_availability(self.item_available)
+
+        self.item_available.refresh_from_db()
+        self.assertEqual(self.item_available.updated_at, before)
