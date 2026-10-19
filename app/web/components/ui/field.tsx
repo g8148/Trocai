@@ -1,6 +1,13 @@
 "use client"
 
-import { useMemo } from "react"
+import {
+  cloneElement,
+  isValidElement,
+  useId,
+  useMemo,
+  type ReactElement,
+  type ReactNode,
+} from "react"
 import { cva, type VariantProps } from "class-variance-authority"
 
 import { cn } from "@/lib/utils"
@@ -55,7 +62,7 @@ function FieldGroup({ className, ...props }: React.ComponentProps<"div">) {
 }
 
 const fieldVariants = cva(
-  "group/field flex w-full gap-3 data-[invalid=true]:text-destructive",
+  "group/field flex w-full gap-3 data-[invalid=true]:text-danger",
   {
     variants: {
       orientation: {
@@ -78,18 +85,84 @@ const fieldVariants = cva(
   }
 )
 
-function Field({
+type LabeledFieldProps = {
+  label: ReactNode
+  hint?: ReactNode
+  error?: string | null
+  children: ReactElement<Record<string, unknown>>
+  className?: string
+}
+
+// Campo com rótulo, dica e erro ligados ao controle por id e aria-describedby.
+function LabeledField({
+  label,
+  hint,
+  error,
+  children,
   className,
-  orientation = "vertical",
-  ...props
-}: React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>) {
+}: LabeledFieldProps) {
+  const id = useId()
+  const controlId = (children.props.id as string | undefined) ?? `${id}-control`
+  const hintId = hint ? `${id}-hint` : undefined
+  const errorId = error ? `${id}-error` : undefined
+  const describedBy = [hintId, errorId].filter(Boolean).join(" ") || undefined
+  const control = isValidElement(children)
+    ? cloneElement(children, {
+        id: controlId,
+        "aria-describedby": describedBy,
+        "aria-invalid": error ? true : undefined,
+      })
+    : children
+
+  return (
+    <div
+      data-slot="field"
+      data-invalid={error ? true : undefined}
+      className={cn("flex flex-col gap-2", className)}
+    >
+      <Label htmlFor={controlId} className="text-base font-semibold text-ink">
+        {label}
+      </Label>
+      {control}
+      {hint ? (
+        <p id={hintId} className="text-sm text-ink-2">
+          {hint}
+        </p>
+      ) : null}
+      {error ? (
+        <p
+          id={errorId}
+          role="alert"
+          className="text-sm font-medium text-danger"
+        >
+          {error}
+        </p>
+      ) : null}
+    </div>
+  )
+}
+
+function Field(
+  props:
+    | LabeledFieldProps
+    | (React.ComponentProps<"div"> &
+        VariantProps<typeof fieldVariants> & { label?: undefined })
+) {
+  if (props.label !== undefined) {
+    return <LabeledField {...(props as LabeledFieldProps)} />
+  }
+  const {
+    className,
+    orientation = "vertical",
+    ...rest
+  } = props as React.ComponentProps<"div"> & VariantProps<typeof fieldVariants>
   return (
     <div
       role="group"
       data-slot="field"
       data-orientation={orientation}
       className={cn(fieldVariants({ orientation }), className)}
-      {...props}
+      {...rest}
     />
   )
 }
@@ -117,7 +190,7 @@ function FieldLabel({
       className={cn(
         "group/field-label peer/field-label flex w-fit gap-2 leading-snug group-data-[disabled=true]/field:opacity-50",
         "has-[>[data-slot=field]]:w-full has-[>[data-slot=field]]:flex-col has-[>[data-slot=field]]:rounded-md has-[>[data-slot=field]]:border [&>*]:data-[slot=field]:p-4",
-        "has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5 dark:has-data-[state=checked]:bg-primary/10",
+        "has-data-[state=checked]:border-primary has-data-[state=checked]:bg-primary/5",
         className
       )}
       {...props}
@@ -143,7 +216,7 @@ function FieldDescription({ className, ...props }: React.ComponentProps<"p">) {
     <p
       data-slot="field-description"
       className={cn(
-        "text-sm leading-normal font-normal text-muted-foreground group-has-[[data-orientation=horizontal]]/field:text-balance",
+        "text-sm leading-normal font-normal text-ink-2 group-has-[[data-orientation=horizontal]]/field:text-balance",
         "last:mt-0 nth-last-2:-mt-1 [[data-variant=legend]+&]:-mt-1.5",
         "[&>a]:underline [&>a]:underline-offset-4 [&>a:hover]:text-primary",
         className
@@ -173,7 +246,7 @@ function FieldSeparator({
       <Separator className="absolute inset-0 top-1/2" />
       {children && (
         <span
-          className="relative mx-auto block w-fit bg-background px-2 text-muted-foreground"
+          className="relative mx-auto block w-fit bg-paper px-2 text-ink-2"
           data-slot="field-separator-content"
         >
           {children}
@@ -226,7 +299,7 @@ function FieldError({
     <div
       role="alert"
       data-slot="field-error"
-      className={cn("text-sm font-normal text-destructive", className)}
+      className={cn("text-sm font-normal text-danger", className)}
       {...props}
     >
       {content}

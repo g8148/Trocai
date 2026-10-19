@@ -46,7 +46,7 @@ function AvatarFallback({
     <AvatarPrimitive.Fallback
       data-slot="avatar-fallback"
       className={cn(
-        "flex size-full items-center justify-center rounded-full bg-muted text-sm text-muted-foreground group-data-[size=sm]/avatar:text-xs",
+        "flex size-full items-center justify-center rounded-full bg-muted text-sm font-bold text-ink-2 group-data-[size=sm]/avatar:text-xs",
         className
       )}
       {...props}
@@ -91,7 +91,7 @@ function AvatarGroupCount({
     <div
       data-slot="avatar-group-count"
       className={cn(
-        "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm text-muted-foreground ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3",
+        "relative flex size-8 shrink-0 items-center justify-center rounded-full bg-muted text-sm font-bold text-ink-2 ring-2 ring-background group-has-data-[size=lg]/avatar-group:size-10 group-has-data-[size=sm]/avatar-group:size-6 [&>svg]:size-4 group-has-data-[size=lg]/avatar-group:[&>svg]:size-5 group-has-data-[size=sm]/avatar-group:[&>svg]:size-3",
         className
       )}
       {...props}
@@ -99,7 +99,68 @@ function AvatarGroupCount({
   )
 }
 
+const USER_AVATAR_SIZE = {
+  sm: "size-8 text-sm",
+  md: "size-11 text-lg",
+  lg: "size-18 text-3xl",
+} as const
+
+const AVATAR_TONES = [
+  "bg-avatar-1-bg text-avatar-1-fg",
+  "bg-avatar-2-bg text-avatar-2-fg",
+  "bg-avatar-3-bg text-avatar-3-fg",
+  "bg-avatar-4-bg text-avatar-4-fg",
+  "bg-avatar-5-bg text-avatar-5-fg",
+  "bg-avatar-6-bg text-avatar-6-fg",
+]
+
+export function avatarTone(id: string) {
+  let total = 0
+  for (const char of id) total += char.charCodeAt(0)
+  return AVATAR_TONES[total % AVATAR_TONES.length]
+}
+
+function UserAvatar({
+  user,
+  size = "md",
+  className,
+}: {
+  user: { id: string; first_name: string; avatar: string | null }
+  size?: keyof typeof USER_AVATAR_SIZE
+  className?: string
+}) {
+  const initial = (user.first_name || "?").trim().charAt(0).toUpperCase()
+  return (
+    <AvatarPrimitive.Root
+      data-slot="avatar"
+      className={cn(
+        "relative flex shrink-0 overflow-hidden rounded-full select-none",
+        USER_AVATAR_SIZE[size],
+        className
+      )}
+    >
+      {user.avatar ? (
+        <AvatarPrimitive.Image
+          src={user.avatar}
+          alt=""
+          className="aspect-square size-full object-cover"
+        />
+      ) : null}
+      <AvatarPrimitive.Fallback
+        delayMs={user.avatar ? 300 : 0}
+        className={cn(
+          "flex size-full items-center justify-center font-bold",
+          avatarTone(user.id)
+        )}
+      >
+        {initial}
+      </AvatarPrimitive.Fallback>
+    </AvatarPrimitive.Root>
+  )
+}
+
 export {
+  UserAvatar,
   Avatar,
   AvatarImage,
   AvatarFallback,

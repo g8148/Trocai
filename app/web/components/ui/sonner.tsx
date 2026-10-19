@@ -37,11 +37,14 @@ const Toaster = ({ ...props }: ToasterProps) => {
         info: <InfoIcon className="size-5 text-ink-2" aria-hidden />,
         warning: <TriangleAlertIcon className="size-5 text-warn" aria-hidden />,
         error: <OctagonXIcon className="size-5 text-danger" aria-hidden />,
-        loading: <Loader2Icon className="size-5 animate-spin text-ink-2" aria-hidden />,
+        loading: (
+          <Loader2Icon className="size-5 animate-spin text-ink-2" aria-hidden />
+        ),
       }}
       toastOptions={{
         classNames: {
-          toast: "!rounded-lg !border-line !bg-paper !text-ink !shadow-overlay !text-base !gap-3 !p-4",
+          toast:
+            "!rounded-lg !border-line !bg-paper !text-ink !shadow-overlay !text-base !gap-3 !p-4",
           description: "!text-ink-2 !text-sm",
         },
       }}
