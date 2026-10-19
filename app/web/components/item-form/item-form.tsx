@@ -174,10 +174,12 @@ export function ItemForm({
           <h1 className="text-4xl font-extrabold tracking-tight text-ink">
             {mode === "edit" ? "Editar item" : "Emprestar um item"}
           </h1>
-          <p className="text-lg text-ink-2">
-            Leva uns 2 minutos. Seus vizinhos verão o item com a distância até
-            você, nunca o seu endereço.
-          </p>
+          {mode === "create" ? (
+            <p className="text-lg text-ink-2">
+              Leva uns 2 minutos. Seus vizinhos verão o item com a distância até
+              você, nunca o seu endereço.
+            </p>
+          ) : null}
         </div>
 
         <div className="flex flex-col gap-8 px-4 lg:px-0">

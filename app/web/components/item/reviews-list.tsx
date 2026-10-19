@@ -11,11 +11,11 @@ const INITIAL = 3
 
 export function ReviewsList({
   reviews,
-  rating = (review) => review.item_rating,
+  rating = "item",
   empty = "Ninguém avaliou ainda.",
 }: {
   reviews: ReviewEntry[]
-  rating?: (review: ReviewEntry) => number
+  rating?: "item" | "user"
   empty?: string
 }) {
   const [expanded, setExpanded] = useState(false)
@@ -34,7 +34,7 @@ export function ReviewsList({
             {review.reviewer.first_name}
             <span className="flex items-center gap-1 font-semibold">
               <Star className="size-4 fill-star text-star" aria-hidden />
-              {rating(review)} de 5
+              {rating === "user" ? review.user_rating : review.item_rating} de 5
             </span>
             <span className="text-sm font-normal text-ink-3">
               {formatShortDate(review.created_at)}

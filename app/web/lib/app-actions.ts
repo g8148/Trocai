@@ -41,10 +41,12 @@ export async function updateProfileAction(data: Partial<AppUser>) {
     })
     await storeCurrentUser(user)
     revalidatePath("/account")
+    revalidatePath("/")
     return { ok: true, user }
   } catch (error) {
     return {
       ok: false,
+      fieldErrors: error instanceof ApiError ? error.fields : ({} as Record<string, string>),
       error: error instanceof Error ? error.message : "Não foi possível salvar.",
     }
   }
@@ -404,6 +406,23 @@ export async function disputeLoanAction(id: string, reason: string) {
 
 export async function fetchLoanAction(id: string): Promise<LoanEntry | null> {
   return getLoan(id)
+}
+
+export async function changePasswordAction(data: {
+  old_password: string
+  new_password1: string
+  new_password2: string
+}) {
+  try {
+    await apiRequest("/api/auth/password/change/", { method: "POST", body: data })
+    return { ok: true, fieldErrors: {} as Record<string, string> }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Não foi possível trocar a senha.",
+      fieldErrors: error instanceof ApiError ? error.fields : {},
+    }
+  }
 }
 
 export async function fetchApiHealthAction() {

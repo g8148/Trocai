@@ -400,3 +400,29 @@ class PasswordResetTests(APITestCase):
         self.assertEqual(response.status_code, status.HTTP_200_OK)
         self.user.refresh_from_db()
         self.assertTrue(self.user.check_password('NovaSenha#2026'))
+
+
+class PasswordChangeTests(APITestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(
+            username='senha', email='senha@test.com', password='SenhaAntiga#1', cpf='123.123.123-12'
+        )
+        self.client.force_authenticate(user=self.user)
+
+    def test_change_password_without_old_password_returns_400(self):
+        response = self.client.post('/api/auth/password/change/', {
+            'new_password1': 'NovaSenha#2026', 'new_password2': 'NovaSenha#2026',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertIn('old_password', response.data)
+
+    def test_change_password_with_old_password_returns_200(self):
+        response = self.client.post('/api/auth/password/change/', {
+            'old_password': 'SenhaAntiga#1',
+            'new_password1': 'NovaSenha#2026', 'new_password2': 'NovaSenha#2026',
+        }, format='json')
+
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.user.refresh_from_db()
+        self.assertTrue(self.user.check_password('NovaSenha#2026'))

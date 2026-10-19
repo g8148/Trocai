@@ -203,6 +203,8 @@ SIMPLE_JWT = {
 
 REST_AUTH = {
     "USE_JWT": True,
+    # Trocar a senha pede a senha atual: sessão esquecida aberta não basta.
+    "OLD_PASSWORD_FIELD_ENABLED": True,
     "JWT_AUTH_HTTPONLY": False,  # False para o front conseguir acessar o token
     "JWT_AUTH_COOKIE": "trocai-auth",
     "JWT_AUTH_REFRESH_COOKIE": "trocai-refresh",
