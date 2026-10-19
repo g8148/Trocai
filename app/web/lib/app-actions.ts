@@ -235,16 +235,17 @@ export async function getRecentNotificationsAction(): Promise<NotificationEntry[
   return notifications.slice(0, 8)
 }
 
-// Até existir POST /read-all/ no backend, marca uma a uma as não lidas.
 export async function markAllNotificationsReadAction() {
-  const unread = (await getNotifications()).filter((notification) => !notification.is_read)
-  const results = await Promise.all(
-    unread.map((notification) => markNotificationReadAction(notification.id))
-  )
-  if (results.some((result) => !result.ok)) {
-    return { ok: false, error: "Não foi possível marcar todos como lidos." }
+  try {
+    await apiRequest("/api/notifications/read-all/", { method: "POST", body: {} })
+    revalidatePath("/notifications")
+    return { ok: true }
+  } catch (error) {
+    return {
+      ok: false,
+      error: error instanceof Error ? error.message : "Não foi possível marcar todos como lidos.",
+    }
   }
-  return { ok: true }
 }
 
 export type ItemPayload = {
