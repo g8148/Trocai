@@ -55,6 +55,18 @@ class Loan(models.Model):
         help_text="Data/hora real da devolução",
     )
 
+    # Quando o lembrete de devolução foi enviado (process_loan_deadlines)
+    reminder_sent_at = models.DateTimeField(null=True, blank=True)
+
+    # Conversa entre as duas partes sobre o item (a "troca" na interface)
+    conversation = models.ForeignKey(
+        "chat.Conversation",
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name="loans",
+    )
+
     # Observacoes
     borrower_notes = models.TextField(blank=True)
     lender_notes = models.TextField(blank=True)

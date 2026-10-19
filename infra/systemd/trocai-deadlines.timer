@@ -1,0 +1,12 @@
+# Instalar em: /etc/systemd/system/trocai-deadlines.timer
+# Depois: sudo systemctl daemon-reload && sudo systemctl enable --now trocai-deadlines.timer
+
+[Unit]
+Description=Roda o trocai-deadlines.service de hora em hora
+
+[Timer]
+OnCalendar=hourly
+Persistent=true
+
+[Install]
+WantedBy=timers.target

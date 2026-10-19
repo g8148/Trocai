@@ -2,6 +2,7 @@ from django.contrib.auth import get_user_model
 from rest_framework import serializers
 
 from .models import Conversation, Message
+from .services import get_or_create_conversation
 
 User = get_user_model()
 
@@ -60,16 +61,4 @@ class ConversationSerializer(serializers.ModelSerializer):
         except User.DoesNotExist as exc:
             raise serializers.ValidationError({"target_user": "User not found."}) from exc
 
-        conversation = (
-            Conversation.objects.filter(item=item)
-            .filter(participants=request.user)
-            .filter(participants=target_user)
-            .first()
-        )
-
-        if conversation:
-            return conversation
-
-        conversation = Conversation.objects.create(item=item)
-        conversation.participants.set([request.user, target_user])
-        return conversation
+        return get_or_create_conversation(item, request.user, target_user)

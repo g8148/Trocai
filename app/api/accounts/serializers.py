@@ -1,4 +1,8 @@
+from allauth.account.utils import user_pk_to_url_str
 from dj_rest_auth.registration.serializers import RegisterSerializer
+from dj_rest_auth.serializers import PasswordResetSerializer as BasePasswordResetSerializer
+from django.conf import settings
+from django.db.models import Avg, Count
 from rest_framework import serializers
 
 from .models import User
@@ -148,26 +152,71 @@ class CustomRegisterSerializer(RegisterSerializer):
 
 
 class UserPublicSerializer(serializers.ModelSerializer):
-    """Serializer publico para exibir dados de outros usuarios."""
+    """Dados públicos de outro usuário: nunca sobrenome completo, endereço,
+    coordenadas, CPF, telefone ou e-mail. A reputação vem separada por papel
+    (como quem empresta e como quem pega emprestado)."""
 
-    average_rating = serializers.SerializerMethodField()
+    last_initial = serializers.SerializerMethodField()
+    date_joined = serializers.DateTimeField(source="created_at", read_only=True)
+    lender_rating = serializers.SerializerMethodField()
+    lender_review_count = serializers.SerializerMethodField()
+    borrower_rating = serializers.SerializerMethodField()
+    borrower_review_count = serializers.SerializerMethodField()
 
     class Meta:
         model = User
         fields = [
             "id",
-            "username",
             "first_name",
+            "last_initial",
             "avatar",
             "city",
             "state",
+            "date_joined",
             "status",
-            "average_rating",
-            "created_at",
+            "lender_rating",
+            "lender_review_count",
+            "borrower_rating",
+            "borrower_review_count",
         ]
 
-    def get_average_rating(self, obj):
-        reviews = obj.reviews_received.all()
-        if not reviews.exists():
-            return None
-        return round(sum(r.user_rating for r in reviews) / reviews.count(), 1)
+    def get_last_initial(self, obj) -> str:
+        last_name = (obj.last_name or "").strip()
+        return f"{last_name[0].upper()}." if last_name else ""
+
+    def _stats(self, obj, role):
+        cache = getattr(self, "_rating_cache", None)
+        if cache is None:
+            cache = self._rating_cache = {}
+        key = (obj.pk, role)
+        if key not in cache:
+            stats = obj.reviews_received.filter(
+                is_deleted=False, **{f"loan__{role}": obj}
+            ).aggregate(avg=Avg("user_rating"), count=Count("id"))
+            avg = stats["avg"]
+            cache[key] = (round(avg, 1) if avg is not None else None, stats["count"])
+        return cache[key]
+
+    def get_lender_rating(self, obj) -> float | None:
+        return self._stats(obj, "lender")[0]
+
+    def get_lender_review_count(self, obj) -> int:
+        return self._stats(obj, "lender")[1]
+
+    def get_borrower_rating(self, obj) -> float | None:
+        return self._stats(obj, "borrower")[0]
+
+    def get_borrower_review_count(self, obj) -> int:
+        return self._stats(obj, "borrower")[1]
+
+
+def frontend_password_reset_url(request, user, temp_key):
+    return f"{settings.FRONTEND_URL}/reset-password/{user_pk_to_url_str(user)}/{temp_key}"
+
+
+class PasswordResetSerializer(BasePasswordResetSerializer):
+    """O link do e-mail abre a tela do front, que confirma em
+    /api/auth/password/reset/confirm/."""
+
+    def get_email_options(self):
+        return {"url_generator": frontend_password_reset_url}

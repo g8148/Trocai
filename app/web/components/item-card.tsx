@@ -15,6 +15,11 @@ function formatCurrency(value: string | null) {
   }).format(numeric)
 }
 
+function formatDistance(km: number) {
+  if (km < 1) return `${Math.round(km * 1000)} m`
+  return `${km.toLocaleString("pt-BR", { maximumFractionDigits: 1 })} km`
+}
+
 function ItemThumb({
   src,
   alt,
@@ -107,10 +112,20 @@ export function ItemCard({
         </div>
         <div className="space-y-1.5 lg:mt-2">
           <div className="flex items-center justify-between text-sm text-[#5d6678]">
-            <span className="inline-flex items-center gap-1">
-              <MapPin className="h-3.5 w-3.5" />
-              {item.category_name ?? "Perto de você"}
-            </span>
+            {item.distance_km !== null ? (
+              <span
+                className={cn(
+                  "inline-flex items-center gap-1",
+                  item.within_radius === false && "text-[#b0b8c5]"
+                )}
+              >
+                <MapPin className="h-3.5 w-3.5" />
+                {formatDistance(item.distance_km)}
+                {item.within_radius === false && " · fora do seu raio"}
+              </span>
+            ) : (
+              <span>{item.category_name}</span>
+            )}
             {item.average_rating !== null ? (
               <span className="inline-flex items-center gap-0.5 text-[#ff8b2c]">
                 {Array.from({ length: 5 }).map((_, index) => (

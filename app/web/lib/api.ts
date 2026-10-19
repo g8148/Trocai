@@ -22,6 +22,10 @@ export interface AppUser extends AuthUser {
   average_rating: number | null
 }
 
+// Só o que o cabeçalho precisa mostrar: o layout serializa estas props no
+// HTML de toda página, então nada além disso pode ir junto.
+export type HeaderUser = Pick<AppUser, "first_name" | "avatar" | "status">
+
 export interface ApiListResponse<T> {
   count: number
   next: string | null
@@ -74,6 +78,9 @@ export interface ItemSummary {
   cover_image: string | null
   average_rating: number | null
   review_count: number
+  // Só vêm preenchidos na listagem com nearby; nos demais casos são null.
+  distance_km: number | null
+  within_radius: boolean | null
   images: ItemImage[]
   created_at: string
   updated_at: string

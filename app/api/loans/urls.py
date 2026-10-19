@@ -12,4 +12,5 @@ urlpatterns = [
     path('<uuid:pk>/cancel/', views.LoanCancelView.as_view(), name='loan-cancel'),
     path('<uuid:pk>/pickup/', views.LoanPickupView.as_view(), name='loan-pickup'),
     path('<uuid:pk>/return/', views.LoanReturnView.as_view(), name='loan-return'),
+    path('<uuid:pk>/dispute/', views.LoanDisputeView.as_view(), name='loan-dispute'),
 ]

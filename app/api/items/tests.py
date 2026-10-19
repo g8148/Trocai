@@ -10,6 +10,8 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 
 from items.models import Category, Item, SubCategory
+from loans.models import Loan
+from reviews.models import Review
 
 User = get_user_model()
 
@@ -179,11 +181,13 @@ class ItemRatingAggregateTests(APITestCase):
         )
 
     def test_item_detail_exposes_average_rating_and_count(self):
+        # Só a nota do tomador conta: a nota 2 que o dono deu ao próprio
+        # item fica de fora da média e da contagem.
         self.client.force_authenticate(user=self.borrower)
         response = self.client.get(f'/api/items/{self.item.id}/')
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.data['average_rating'], 3.0)
-        self.assertEqual(response.data['review_count'], 2)
+        self.assertEqual(response.data['average_rating'], 4.0)
+        self.assertEqual(response.data['review_count'], 1)
 
     def test_item_without_reviews_has_null_rating(self):
         item2 = Item.objects.create(owner=self.lender, name='Lixadeira', description='x')
@@ -191,3 +195,213 @@ class ItemRatingAggregateTests(APITestCase):
         response = self.client.get(f'/api/items/{item2.id}/')
         self.assertIsNone(response.data['average_rating'])
         self.assertEqual(response.data['review_count'], 0)
+
+
+# Coordenadas reais do meio-oeste catarinense, a partir de Joaçaba.
+JOACABA = (-27.1775, -51.5047)
+HERVAL_DOESTE = (-27.1903, -51.4944)  # ~1,7 km
+LUZERNA = (-27.1300, -51.4680)  # ~6,1 km
+CHAPECO = (-27.1004, -52.6152)  # ~110 km
+
+
+class ItemNearbyTests(APITestCase):
+    """Contrato de GET /api/items/?nearby=1 (ranking por proximidade e reputação)."""
+
+    def setUp(self):
+        category = Category.objects.create(name='Ferramentas', type='tool')
+        self.subcategory = SubCategory.objects.create(category=category, name='Elétricas')
+        self.me = self._user('eu', JOACABA)
+        self.client.force_authenticate(user=self.me)
+
+    def _user(self, name, coords, radius=5):
+        user = User.objects.create_user(
+            username=name, email=f'{name}@test.com', password='senha123',
+            cpf=f'{len(User.objects.all()):03d}.111.111-11',
+        )
+        # update() não dispara os signals de geocodificação.
+        fields = {'search_radius_km': radius}
+        if coords:
+            fields.update(latitude=coords[0], longitude=coords[1])
+        User.objects.filter(pk=user.pk).update(**fields)
+        user.refresh_from_db()
+        return user
+
+    def _item(self, owner, name):
+        return Item.objects.create(
+            owner=owner, name=name, description='x', subcategory=self.subcategory,
+        )
+
+    def _review(self, item, item_rating, user_rating):
+        borrower = self._user(f'tomador{Loan.objects.count()}', None)
+        loan = Loan.objects.create(
+            item=item, borrower=borrower, lender=item.owner, status='returned',
+            pickup_date='2026-03-01T10:00:00Z', expected_return_date='2026-03-10T10:00:00Z',
+        )
+        Review.objects.create(
+            loan=loan, reviewer=borrower, reviewed_user=item.owner,
+            item_rating=item_rating, user_rating=user_rating,
+        )
+
+    def _nearby(self):
+        response = self.client.get('/api/items/?nearby=1')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        return response.data['results']
+
+    def test_nearby_items_inside_radius_come_before_items_outside(self):
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+        self._item(self._user('luzerna', LUZERNA), 'Fora do raio')
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+
+        results = self._nearby()
+
+        self.assertEqual([r['name'] for r in results], ['Perto', 'Fora do raio', 'Longe'])
+        self.assertEqual([r['within_radius'] for r in results], [True, False, False])
+
+    def test_nearby_returns_distance_km(self):
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+
+        distances = {r['name']: r['distance_km'] for r in self._nearby()}
+
+        self.assertAlmostEqual(distances['Perto'], 1.7, delta=0.3)
+        self.assertAlmostEqual(distances['Longe'], 110, delta=5)
+
+    def test_nearby_nothing_in_radius_returns_closest_outside_radius(self):
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+        self._item(self._user('luzerna', LUZERNA), 'Menos longe')
+
+        results = self._nearby()
+
+        self.assertEqual([r['name'] for r in results], ['Menos longe', 'Longe'])
+        self.assertFalse(any(r['within_radius'] for r in results))
+
+    def _update_me(self, **fields):
+        User.objects.filter(pk=self.me.pk).update(**fields)
+        self.me.refresh_from_db()
+
+    def test_nearby_respects_user_search_radius(self):
+        self._item(self._user('luzerna', LUZERNA), 'Luzerna')
+        self._update_me(search_radius_km=10)
+
+        self.assertTrue(self._nearby()[0]['within_radius'])
+
+    def test_nearby_excludes_owners_without_coordinates(self):
+        self._item(self._user('semcoords', None), 'Sem coordenadas')
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+
+        self.assertEqual([r['name'] for r in self._nearby()], ['Perto'])
+
+    def test_nearby_excludes_own_items(self):
+        self._item(self.me, 'Meu item')
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+
+        self.assertEqual([r['name'] for r in self._nearby()], ['Perto'])
+
+    def test_nearby_well_rated_item_beats_closer_badly_rated_item(self):
+        ruim = self._item(self._user('herval', HERVAL_DOESTE), 'Perto e mal avaliado')
+        bom = self._item(self._user('vizinho', (-27.2100, -51.5047)), 'Mais longe e bem avaliado')
+        for _ in range(5):
+            self._review(ruim, item_rating=1, user_rating=1)
+            self._review(bom, item_rating=5, user_rating=5)
+
+        names = [r['name'] for r in self._nearby()]
+
+        self.assertEqual(names, ['Mais longe e bem avaliado', 'Perto e mal avaliado'])
+
+    def test_nearby_user_without_coordinates_gets_default_order(self):
+        self._update_me(latitude=None, longitude=None)
+        self._item(self._user('chapeco', CHAPECO), 'Longe')
+
+        results = self._nearby()
+
+        self.assertEqual([r['name'] for r in results], ['Longe'])
+        self.assertIsNone(results[0]['distance_km'])
+        self.assertIsNone(results[0]['within_radius'])
+
+    def test_list_without_nearby_has_null_distance(self):
+        self._item(self._user('herval', HERVAL_DOESTE), 'Perto')
+
+        response = self.client.get('/api/items/')
+
+        self.assertIsNone(response.data['results'][0]['distance_km'])
+
+
+class ItemPauseTests(APITestCase):
+
+    def setUp(self):
+        self.owner = User.objects.create_user(
+            username='pause_owner', email='po@test.com', password='senha123', cpf='181.181.181-81',
+        )
+        self.other = User.objects.create_user(
+            username='pause_other', email='pt@test.com', password='senha123', cpf='191.191.191-91',
+        )
+        self.item = Item.objects.create(owner=self.owner, name='Lixadeira', description='x')
+        self.detail_url = f'/api/items/{self.item.id}/'
+
+    def _pause(self, value=False):
+        self.client.force_authenticate(user=self.owner)
+        return self.client.patch(self.detail_url, {'is_active': value}, format='json')
+
+    def _open_loan(self, loan_status):
+        Loan.objects.create(
+            item=self.item, borrower=self.other, lender=self.owner, status=loan_status,
+            pickup_date='2026-03-01T10:00:00Z', expected_return_date='2026-03-10T10:00:00Z',
+        )
+
+    def test_pause_item_owner_returns_200(self):
+        response = self._pause()
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.item.refresh_from_db()
+        self.assertFalse(self.item.is_active)
+        self.assertEqual(self.item.availability, 'unavailable')
+
+    def test_reactivate_item_owner_returns_200(self):
+        self._pause()
+        response = self._pause(True)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.is_active)
+        self.assertEqual(self.item.availability, 'available')
+
+    def test_pause_item_non_owner_returns_403(self):
+        self.client.force_authenticate(user=self.other)
+        response = self.client.patch(self.detail_url, {'is_active': False}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+    def test_pause_item_with_approved_loan_returns_400(self):
+        self._open_loan('approved')
+        response = self._pause()
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(
+            response.data['is_active'][0],
+            'Este item tem um empréstimo em aberto. Conclua ou cancele antes de pausar.',
+        )
+        self.item.refresh_from_db()
+        self.assertTrue(self.item.is_active)
+
+    def test_pause_item_with_overdue_loan_returns_400(self):
+        for loan_status in ('pending', 'in_progress', 'overdue'):
+            Loan.objects.all().delete()
+            self._open_loan(loan_status)
+            self.assertEqual(self._pause().status_code, status.HTTP_400_BAD_REQUEST, loan_status)
+
+    def test_pause_item_with_closed_loan_returns_200(self):
+        self._open_loan('returned')
+        self.assertEqual(self._pause().status_code, status.HTTP_200_OK)
+
+    def test_paused_item_hidden_from_list_but_in_owner_me(self):
+        self._pause()
+        self.client.force_authenticate(user=self.other)
+        ids = [r['id'] for r in self.client.get('/api/items/').data['results']]
+        self.assertNotIn(str(self.item.id), ids)
+        ids = [r['id'] for r in self.client.get(f'/api/items/?owner={self.owner.id}').data['results']]
+        self.assertNotIn(str(self.item.id), ids)
+        self.client.force_authenticate(user=self.owner)
+        ids = [r['id'] for r in self.client.get('/api/items/?owner=me').data['results']]
+        self.assertIn(str(self.item.id), ids)
+
+    def test_paused_item_detail_non_owner_returns_404(self):
+        self._pause()
+        self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_200_OK)
+        self.client.force_authenticate(user=self.other)
+        self.assertEqual(self.client.get(self.detail_url).status_code, status.HTTP_404_NOT_FOUND)

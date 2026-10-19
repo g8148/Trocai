@@ -3,6 +3,7 @@ from django.utils import timezone
 from rest_framework import serializers
 
 from .models import Loan
+from .transitions import available_actions, role_of
 
 User = get_user_model()
 
@@ -18,6 +19,8 @@ class LoanSerializer(serializers.ModelSerializer):
     lender = ParticipantSerializer(read_only=True)
     item_name = serializers.CharField(source="item.name", read_only=True)
     expected_return_date = serializers.DateTimeField(required=True)
+    available_actions = serializers.SerializerMethodField()
+    my_role = serializers.SerializerMethodField()
 
     class Meta:
         model = Loan
@@ -35,8 +38,12 @@ class LoanSerializer(serializers.ModelSerializer):
             "lender_notes",
             "requested_at",
             "updated_at",
+            "conversation",
+            "available_actions",
+            "my_role",
         ]
         read_only_fields = [
+            "conversation",
             "id",
             "item_name",
             "borrower",
@@ -46,6 +53,18 @@ class LoanSerializer(serializers.ModelSerializer):
             "requested_at",
             "updated_at",
         ]
+
+    def _user(self):
+        request = self.context.get("request")
+        return getattr(request, "user", None)
+
+    def get_available_actions(self, obj) -> list[str]:
+        user = self._user()
+        return available_actions(obj, user) if user and user.is_authenticated else []
+
+    def get_my_role(self, obj) -> str | None:
+        user = self._user()
+        return role_of(obj, user) if user and user.is_authenticated else None
 
     def validate(self, attrs):
         pickup = attrs.get("pickup_date")

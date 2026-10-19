@@ -1,17 +1,26 @@
 from datetime import timedelta
+from io import StringIO
+from unittest import mock
 
 from django.contrib.auth import get_user_model
+from django.core.management import call_command
 from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 
 from items.models import Category, Item
+from chat.models import Conversation
+from chat.services import get_or_create_conversation
 from loans.models import Loan
+from loans.transitions import available_actions
+from notifications.models import Notification
+from reports.models import Report
+from reviews.models import Review
 
 User = get_user_model()
 
 
-class LoanTests(APITestCase):
+class LoanTestBase(APITestCase):
 
     def setUp(self):
         self.lender = User.objects.create_user(
@@ -53,6 +62,15 @@ class LoanTests(APITestCase):
         self.cancel_url = f'/api/loans/{self.loan.id}/cancel/'
         self.pickup_url = f'/api/loans/{self.loan.id}/pickup/'
         self.return_url = f'/api/loans/{self.loan.id}/return/'
+        self.stranger = User.objects.create_user(
+            username='stranger',
+            email='stranger@test.com',
+            password='senha123',
+            cpf='555.555.555-55',
+        )
+
+
+class LoanTests(LoanTestBase):
 
     def test_create_loan_request_returns_201(self):
         self.client.force_authenticate(user=self.borrower)
@@ -220,3 +238,231 @@ class LoanTests(APITestCase):
         self.assertEqual(self.loan.status, 'returned')
         self.assertIsNotNone(self.loan.actual_return_date)
         self.assertEqual(self.item_available.availability, 'available')
+
+
+class LoanTransitionsTests(LoanTestBase):
+
+    def test_available_actions_pending_lender_returns_approve_reject(self):
+        self.assertEqual(available_actions(self.loan, self.lender), ['approve', 'reject'])
+
+    def test_available_actions_pending_borrower_returns_cancel(self):
+        self.assertEqual(available_actions(self.loan, self.borrower), ['cancel'])
+
+    def test_available_actions_approved_borrower_returns_pickup_cancel(self):
+        self.loan.status = 'approved'
+        self.assertEqual(available_actions(self.loan, self.borrower), ['pickup', 'cancel'])
+        self.assertEqual(available_actions(self.loan, self.lender), [])
+
+    def test_available_actions_in_progress_returns_return_and_dispute(self):
+        self.loan.status = 'in_progress'
+        self.assertEqual(available_actions(self.loan, self.lender), ['return', 'dispute'])
+        self.assertEqual(available_actions(self.loan, self.borrower), ['dispute'])
+
+    def test_available_actions_returned_hides_review_after_reviewing(self):
+        self.loan.status = 'returned'
+        self.loan.save()
+        Review.objects.create(
+            loan=self.loan, reviewer=self.borrower, reviewed_user=self.lender,
+            item_rating=5, user_rating=5,
+        )
+        self.assertEqual(available_actions(self.loan, self.borrower), [])
+        self.assertEqual(available_actions(self.loan, self.lender), ['review'])
+
+    def test_available_actions_stranger_returns_empty(self):
+        self.assertEqual(available_actions(self.loan, self.stranger), [])
+
+    def test_return_from_approved_returns_400(self):
+        self.loan.status = 'approved'
+        self.loan.save()
+        self.client.force_authenticate(user=self.lender)
+        self.assertEqual(self.client.post(self.return_url).status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_return_from_overdue_returns_200(self):
+        self.loan.status = 'overdue'
+        self.loan.save()
+        self.client.force_authenticate(user=self.lender)
+        self.assertEqual(self.client.post(self.return_url).status_code, status.HTTP_200_OK)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'returned')
+
+    def test_approve_loan_stranger_returns_404(self):
+        self.client.force_authenticate(user=self.stranger)
+        for url in (self.approve_url, self.reject_url, self.cancel_url, self.pickup_url, self.return_url):
+            self.assertEqual(self.client.post(url).status_code, status.HTTP_404_NOT_FOUND, url)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'pending')
+
+
+class LoanConversationTests(LoanTestBase):
+
+    def _post_loan(self):
+        self.client.force_authenticate(user=self.borrower)
+        pickup = timezone.now() + timedelta(days=2)
+        return self.client.post(self.list_url, {
+            'item': str(self.item_available.id),
+            'pickup_date': pickup.isoformat(),
+            'expected_return_date': (pickup + timedelta(days=7)).isoformat(),
+        }, format='json')
+
+    def test_create_loan_links_conversation_returns_201(self):
+        response = self._post_loan()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertIsNotNone(response.data['conversation'])
+        conversation = Conversation.objects.get(pk=response.data['conversation'])
+        self.assertEqual(set(conversation.participants.all()), {self.borrower, self.lender})
+        self.assertEqual(conversation.item, self.item_available)
+
+    def test_create_loan_reuses_existing_conversation(self):
+        conv = get_or_create_conversation(self.item_available, self.borrower, self.lender)
+        response = self._post_loan()
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(str(response.data['conversation']), str(conv.id))
+        self.assertEqual(Conversation.objects.count(), 1)
+
+    def test_second_request_after_cancel_reuses_conversation(self):
+        first = self._post_loan()
+        self.client.post(f"/api/loans/{first.data['id']}/cancel/")
+        second = self._post_loan()
+        self.assertEqual(second.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(second.data['conversation'], first.data['conversation'])
+        self.assertEqual(Conversation.objects.count(), 1)
+
+    def test_loan_detail_exposes_actions_and_role(self):
+        self.client.force_authenticate(user=self.lender)
+        data = self.client.get(f'/api/loans/{self.loan.id}/').data
+        self.assertEqual(data['available_actions'], ['approve', 'reject'])
+        self.assertEqual(data['my_role'], 'lender')
+
+    def test_loan_detail_stranger_returns_404(self):
+        self.client.force_authenticate(user=self.stranger)
+        response = self.client.get(f'/api/loans/{self.loan.id}/')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class LoanDeadlineTests(LoanTestBase):
+
+    def setUp(self):
+        super().setUp()
+        self.now = timezone.now()
+        patcher = mock.patch('django.utils.timezone.now', return_value=self.now)
+        patcher.start()
+        self.addCleanup(patcher.stop)
+
+    def _set(self, loan_status, due_in):
+        self.loan.status = loan_status
+        self.loan.expected_return_date = self.now + due_in
+        self.loan.save()
+
+    def _run(self, times=1):
+        for _ in range(times):
+            call_command('process_loan_deadlines', stdout=StringIO())
+
+    def test_deadlines_sends_reminder_once(self):
+        self._set('in_progress', timedelta(hours=20))
+        self._run(times=2)
+        self.assertEqual(
+            Notification.objects.filter(type='return_reminder', recipient=self.borrower).count(), 1
+        )
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'in_progress')
+        self.assertIsNotNone(self.loan.reminder_sent_at)
+
+    def test_deadlines_no_reminder_when_far(self):
+        self._set('in_progress', timedelta(days=3))
+        self._run()
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_deadlines_marks_overdue_and_notifies_both(self):
+        self._set('in_progress', -timedelta(hours=1))
+        self._run()
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'overdue')
+        overdue = Notification.objects.filter(type='return_overdue')
+        self.assertEqual({n.recipient for n in overdue}, {self.borrower, self.lender})
+        self.assertEqual(overdue.count(), 2)
+
+    def test_deadlines_is_idempotent_for_overdue(self):
+        self._set('in_progress', -timedelta(hours=1))
+        self._run(times=2)
+        self.assertEqual(Notification.objects.filter(type='return_overdue').count(), 2)
+
+    def test_deadlines_ignores_returned_and_cancelled(self):
+        for loan_status in ('returned', 'cancelled', 'approved'):
+            self._set(loan_status, -timedelta(hours=1))
+            self._run()
+            self.loan.refresh_from_db()
+            self.assertEqual(self.loan.status, loan_status)
+        self.assertEqual(Notification.objects.count(), 0)
+
+    def test_deadlines_prints_counts(self):
+        self._set('in_progress', -timedelta(hours=1))
+        out = StringIO()
+        call_command('process_loan_deadlines', stdout=out)
+        self.assertIn('lembretes=0 atrasos=1', out.getvalue())
+
+
+class LoanDisputeTests(LoanTestBase):
+
+    def setUp(self):
+        super().setUp()
+        self.dispute_url = f'/api/loans/{self.loan.id}/dispute/'
+        self.loan.status = 'in_progress'
+        self.loan.save()
+
+    def test_dispute_in_progress_creates_report_returns_200(self):
+        self.client.force_authenticate(user=self.borrower)
+        response = self.client.post(self.dispute_url, {'reason': 'Item veio quebrado'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'disputed')
+        report = Report.objects.get()
+        self.assertEqual(report.target_loan, self.loan)
+        self.assertEqual(report.target_type, 'emprestimo')
+        self.assertEqual(report.reporter, self.borrower)
+        self.assertEqual(report.reason, 'Item veio quebrado')
+        notification = Notification.objects.get(type='system')
+        self.assertEqual(notification.recipient, self.lender)
+        self.assertEqual(notification.title, 'Empréstimo em disputa')
+
+    def test_dispute_overdue_by_lender_returns_200(self):
+        self.loan.status = 'overdue'
+        self.loan.save()
+        self.client.force_authenticate(user=self.lender)
+        response = self.client.post(self.dispute_url, {'reason': 'Não devolveu'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(Notification.objects.get(type='system').recipient, self.borrower)
+
+    def test_dispute_pending_returns_400(self):
+        self.loan.status = 'pending'
+        self.loan.save()
+        self.client.force_authenticate(user=self.borrower)
+        response = self.client.post(self.dispute_url, {'reason': 'x'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.assertEqual(Report.objects.count(), 0)
+
+    def test_dispute_without_reason_returns_400(self):
+        self.client.force_authenticate(user=self.borrower)
+        for body in ({}, {'reason': '   '}):
+            response = self.client.post(self.dispute_url, body, format='json')
+            self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+        self.loan.refresh_from_db()
+        self.assertEqual(self.loan.status, 'in_progress')
+
+    def test_dispute_stranger_returns_404(self):
+        self.client.force_authenticate(user=self.stranger)
+        response = self.client.post(self.dispute_url, {'reason': 'x'}, format='json')
+        self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
+class LoanSchemaTests(LoanTestBase):
+
+    def test_schema_documents_new_endpoints(self):
+        from drf_spectacular.generators import SchemaGenerator
+        schema = SchemaGenerator().get_schema(request=None, public=True)
+        dispute = schema['paths']['/api/loans/{id}/dispute/']['post']
+        components = schema['components']['schemas']
+        self.assertIn('LoanDisputeRequest', str(dispute['requestBody']))
+        self.assertIn('reason', components['LoanDisputeRequest']['properties'])
+        badges = schema['paths']['/api/accounts/me/badges/']['get']
+        self.assertIn('UserBadges', str(badges['responses']))
+        self.assertIn('loans_action_needed', components['UserBadges']['properties'])

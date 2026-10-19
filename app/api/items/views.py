@@ -1,9 +1,9 @@
-import math
+import logging
 import os
 import uuid
 
 from django.core.files.storage import default_storage
-from django.db.models import Avg, Count, Q
+from django.db.models import Avg, Case, Count, F, IntegerField, Q, Value, When
 from django.utils import timezone
 from drf_spectacular.utils import extend_schema
 from rest_framework import generics, permissions, status
@@ -11,20 +11,23 @@ from rest_framework.permissions import SAFE_METHODS, BasePermission
 from rest_framework.response import Response
 
 from .models import Category, Item
+from .ranking import rank_by_proximity
 from .serializers import CategorySerializer, ImageUploadSerializer, ItemSerializer
 
+logger = logging.getLogger(__name__)
 
-def _haversine_km(lat1, lon1, lat2, lon2):
-    """Distância em km entre dois pontos (lat/lon em graus) pela fórmula de Haversine."""
-    r = 6371.0  # raio médio da Terra em km
-    phi1, phi2 = math.radians(lat1), math.radians(lat2)
-    d_phi = math.radians(lat2 - lat1)
-    d_lambda = math.radians(lon2 - lon1)
-    a = (
-        math.sin(d_phi / 2) ** 2
-        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+# Só a nota do tomador conta para o item: o dono também avalia o empréstimo,
+# mas não pode pontuar o próprio item.
+ITEM_REVIEWS = Q(loans__reviews__is_deleted=False) & Q(
+    loans__reviews__reviewer=F("loans__borrower")
+)
+
+
+def _annotate_item_rating(queryset):
+    return queryset.annotate(
+        avg_item_rating=Avg("loans__reviews__item_rating", filter=ITEM_REVIEWS),
+        num_reviews=Count("loans__reviews", filter=ITEM_REVIEWS),
     )
-    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
 
 
 class IsOwnerOrReadOnly(BasePermission):
@@ -60,8 +63,11 @@ class ItemListCreateView(generics.ListCreateAPIView):
     ).prefetch_related("images")
 
     def get_queryset(self):
-        queryset = self.queryset.filter(is_active=True, is_deleted=False)
         p = self.request.query_params
+        queryset = self.queryset.filter(is_deleted=False)
+        # Itens pausados só aparecem para o próprio dono, em "Meus itens".
+        if not (p.get("owner") == "me" and self.request.user.is_authenticated):
+            queryset = queryset.filter(is_active=True)
 
         category_type = p.get("type")
         owner_id = p.get("owner")
@@ -95,6 +101,8 @@ class ItemListCreateView(generics.ListCreateAPIView):
                 | Q(subcategory__category__name__icontains=search)
             )
 
+        queryset = _annotate_item_rating(queryset)
+
         user = self.request.user
         nearby = p.get("nearby") in {"1", "true"}
         user_has_location = (
@@ -104,63 +112,26 @@ class ItemListCreateView(generics.ListCreateAPIView):
         )
         if nearby and user_has_location and not owner_id:
             try:
-                queryset = self._filter_by_distance(queryset, user)
+                return self._order_by_proximity(queryset, user)
             except Exception:
-                pass  # qualquer falha de localização → mostra tudo
-
-        queryset = queryset.annotate(
-            avg_item_rating=Avg(
-                "loans__reviews__item_rating",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-            num_reviews=Count(
-                "loans__reviews",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-        )
+                logger.exception("Falha no ranking por proximidade; usando ordem padrão")
 
         return queryset.order_by("-created_at")
 
-    def _filter_by_distance(self, queryset, user):
-        u_lat = float(user.latitude)
-        u_lon = float(user.longitude)
-        radius = user.search_radius_km
-
-        lat_delta = radius / 111.32
-        lon_delta = radius / (111.32 * math.cos(math.radians(u_lat)))
-
-        # Donos sem coordenadas: distância desconhecida → inclui sempre.
-        unknown_ids = list(
-            queryset.filter(
-                Q(owner__latitude__isnull=True) | Q(owner__longitude__isnull=True)
-            ).values_list("id", flat=True)
+    def _order_by_proximity(self, queryset, user):
+        ordered_ids, self.proximity = rank_by_proximity(queryset, user)
+        if not ordered_ids:
+            return queryset.none()
+        position = Case(
+            *[When(id=item_id, then=Value(pos)) for pos, item_id in enumerate(ordered_ids)],
+            output_field=IntegerField(),
         )
+        return queryset.filter(id__in=ordered_ids).order_by(position)
 
-        # Donos geocodificados: caixa delimitadora + Haversine.
-        within_box = queryset.filter(
-            owner__latitude__isnull=False,
-            owner__longitude__isnull=False,
-            owner__latitude__range=(u_lat - lat_delta, u_lat + lat_delta),
-            owner__longitude__range=(u_lon - lon_delta, u_lon + lon_delta),
-        )
-
-        near_ids = [
-            item.id
-            for item in within_box.select_related("owner").only(
-                "id", "owner__latitude", "owner__longitude"
-            )
-            if _haversine_km(
-                u_lat, u_lon,
-                float(item.owner.latitude), float(item.owner.longitude),
-            ) <= radius
-        ]
-
-        all_ids = near_ids + unknown_ids
-        if not all_ids:
-            # Nenhum resultado após filtro (sem donos próximos e sem desconhecidos)
-            # → retorna tudo para não deixar a tela vazia por falha de dados.
-            return queryset
-        return queryset.filter(id__in=all_ids)
+    def get_serializer_context(self):
+        context = super().get_serializer_context()
+        context["proximity"] = getattr(self, "proximity", {})
+        return context
 
     def perform_create(self, serializer):
         serializer.save(owner=self.request.user)
@@ -170,21 +141,17 @@ class ItemListCreateView(generics.ListCreateAPIView):
 class ItemDetailView(generics.RetrieveUpdateDestroyAPIView):
     serializer_class = ItemSerializer
     permission_classes = [permissions.IsAuthenticated, IsOwnerOrReadOnly]
-    queryset = (
+    queryset = _annotate_item_rating(
         Item.objects.select_related("owner", "subcategory", "subcategory__category")
         .prefetch_related("images")
-        .annotate(
-            avg_item_rating=Avg(
-                "loans__reviews__item_rating",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-            num_reviews=Count(
-                "loans__reviews",
-                filter=Q(loans__reviews__is_deleted=False),
-            ),
-        )
-        .filter(is_active=True, is_deleted=False)
+        .filter(is_deleted=False)
     )
+
+    def get_queryset(self):
+        # O dono continua vendo (e reativando) o item pausado; os outros, 404.
+        return super().get_queryset().filter(
+            Q(is_active=True) | Q(owner=self.request.user)
+        )
 
     def perform_destroy(self, instance):
         instance.is_active = False

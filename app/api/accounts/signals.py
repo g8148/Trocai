@@ -1,6 +1,8 @@
 from django.db.models.signals import post_save, pre_save
 from django.dispatch import receiver
 
+ADDRESS_FIELDS = {"city", "state", "street", "neighborhood", "zip_code"}
+
 
 @receiver(pre_save, sender="accounts.User")
 def reset_coords_on_address_change(sender, instance, **kwargs):
@@ -11,6 +13,13 @@ def reset_coords_on_address_change(sender, instance, **kwargs):
     """
     if not instance.pk:
         # Usuário novo: nasce sem coordenadas; post_save vai geocodificar.
+        return
+
+    # Saves parciais que não tocam no endereço (ex.: update_last_login a cada
+    # login) não podem disparar geocodificação.
+    update_fields = kwargs.get("update_fields")
+    if update_fields is not None and not ADDRESS_FIELDS & set(update_fields):
+        instance._needs_geocoding = False
         return
 
     try:

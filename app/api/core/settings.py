@@ -208,6 +208,7 @@ REST_AUTH = {
     "JWT_AUTH_REFRESH_COOKIE": "trocai-refresh",
     "USER_DETAILS_SERIALIZER": "accounts.serializers.UserDetailSerializer",
     "REGISTER_SERIALIZER": "accounts.serializers.CustomRegisterSerializer",
+    "PASSWORD_RESET_SERIALIZER": "accounts.serializers.PasswordResetSerializer",
     "TOKEN_MODEL": None,
 }
 

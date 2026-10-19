@@ -1,0 +1,113 @@
+"""Ranqueamento de itens por proximidade e reputação (RF001, RF015).
+
+Os itens dentro do raio de busca do usuário vêm primeiro; depois, os de fora
+do raio, para a tela nunca ficar vazia. Dentro de cada grupo a ordem é por
+pontuação: um item bem avaliado de um bom emprestador pode passar na frente
+de um item mal avaliado que está mais perto.
+"""
+
+import math
+
+from django.db.models import Avg, Count, F
+
+from reviews.models import Review
+
+# Média bayesiana: itens/donos sem avaliação partem de uma nota neutra, e
+# poucas avaliações pesam pouco (1 nota 5 não vence 20 notas 4.8).
+PRIOR_MEAN = 3.5
+PRIOR_WEIGHT = 3
+
+ITEM_WEIGHT = 0.6
+OWNER_WEIGHT = 0.4
+
+
+def haversine_km(lat1, lon1, lat2, lon2):
+    """Distância em km entre dois pontos (lat/lon em graus) pela fórmula de Haversine."""
+    r = 6371.0  # raio médio da Terra em km
+    phi1, phi2 = math.radians(lat1), math.radians(lat2)
+    d_phi = math.radians(lat2 - lat1)
+    d_lambda = math.radians(lon2 - lon1)
+    a = (
+        math.sin(d_phi / 2) ** 2
+        + math.cos(phi1) * math.cos(phi2) * math.sin(d_lambda / 2) ** 2
+    )
+    return r * 2 * math.atan2(math.sqrt(a), math.sqrt(1 - a))
+
+
+def _bayesian(avg, count):
+    if not count:
+        return PRIOR_MEAN
+    return (PRIOR_MEAN * PRIOR_WEIGHT + float(avg) * count) / (PRIOR_WEIGHT + count)
+
+
+def _owner_reputation(owner_ids):
+    """Nota bayesiana de cada dono, só com avaliações recebidas como emprestador."""
+    rows = (
+        Review.objects.filter(
+            is_deleted=False,
+            reviewed_user_id__in=owner_ids,
+            reviewer=F("loan__borrower"),
+        )
+        .values("reviewed_user_id")
+        .annotate(avg=Avg("user_rating"), n=Count("id"))
+    )
+    return {row["reviewed_user_id"]: _bayesian(row["avg"], row["n"]) for row in rows}
+
+
+def score(distance_km, radius_km, item_rating, owner_rating):
+    """Pontuação > 0; maior é melhor.
+
+    A proximidade vale 1 no ponto do usuário, 0.5 na borda do raio e segue
+    caindo depois dele. A qualidade (0 a 1) vem das notas do item e do dono.
+    """
+    proximity = 1 / (1 + distance_km / radius_km)
+    quality = (ITEM_WEIGHT * item_rating + OWNER_WEIGHT * owner_rating - 1) / 4
+    return proximity * (0.5 + quality)
+
+
+def rank_by_proximity(queryset, user):
+    """Ordena o queryset para o usuário e devolve (ids_ordenados, proximidade).
+
+    `queryset` precisa vir anotado com `avg_item_rating` e `num_reviews`.
+    `proximidade` mapeia id do item → {"distance_km", "within_radius"}.
+    Itens do próprio usuário e de donos sem coordenadas ficam de fora.
+    """
+    u_lat = float(user.latitude)
+    u_lon = float(user.longitude)
+    radius = max(user.search_radius_km, 1)
+
+    rows = list(
+        queryset.exclude(owner=user)
+        .filter(owner__latitude__isnull=False, owner__longitude__isnull=False)
+        .values(
+            "id",
+            "owner_id",
+            "owner__latitude",
+            "owner__longitude",
+            "avg_item_rating",
+            "num_reviews",
+        )
+    )
+    owner_rating = _owner_reputation({row["owner_id"] for row in rows})
+
+    ranked = []
+    proximity = {}
+    for row in rows:
+        distance = haversine_km(
+            u_lat, u_lon, float(row["owner__latitude"]), float(row["owner__longitude"])
+        )
+        within = distance <= radius
+        item_score = score(
+            distance,
+            radius,
+            _bayesian(row["avg_item_rating"], row["num_reviews"]),
+            owner_rating.get(row["owner_id"], PRIOR_MEAN),
+        )
+        ranked.append((not within, -item_score, row["id"]))
+        proximity[row["id"]] = {
+            "distance_km": round(distance, 1),
+            "within_radius": within,
+        }
+
+    ranked.sort()
+    return [item_id for _, _, item_id in ranked], proximity

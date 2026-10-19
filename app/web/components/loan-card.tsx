@@ -32,7 +32,7 @@ function actionsFor(role: Role, status: string): Action[] {
         { label: "Rejeitar", run: rejectLoanAction, variant: "danger" },
       ]
     }
-    if (status === "approved" || status === "in_progress") {
+    if (status === "in_progress" || status === "overdue") {
       return [
         { label: "Registrar devolução", run: returnLoanAction, variant: "primary" },
       ]
