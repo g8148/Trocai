@@ -123,7 +123,7 @@ class ItemSerializer(serializers.ModelSerializer):
                 )
         return value
 
-    def get_cover_image(self, obj):
+    def get_cover_image(self, obj) -> str | None:
         cover = next((image for image in obj.images.all() if image.is_cover), None)
         if cover:
             return cover.image
@@ -131,11 +131,11 @@ class ItemSerializer(serializers.ModelSerializer):
         first_image = next(iter(obj.images.all()), None)
         return first_image.image if first_image else None
 
-    def get_average_rating(self, obj):
+    def get_average_rating(self, obj) -> float | None:
         value = getattr(obj, "avg_item_rating", None)
         return round(value, 1) if value is not None else None
 
-    def get_review_count(self, obj):
+    def get_review_count(self, obj) -> int:
         return getattr(obj, "num_reviews", 0)
 
     # Preenchidos na listagem com ?nearby=1 e no detalhe; null sem endereço.

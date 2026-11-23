@@ -58,7 +58,7 @@ class UserDetailSerializer(serializers.ModelSerializer):
             "updated_at",
         ]
 
-    def get_average_rating(self, obj):
+    def get_average_rating(self, obj) -> float | None:
         reviews = obj.reviews_received.all()
         if not reviews.exists():
             return None

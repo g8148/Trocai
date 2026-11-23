@@ -8,16 +8,22 @@ from .models import Notification
 from .serializers import NotificationSerializer
 
 
-@extend_schema(tags=["Notificacoes"])
+@extend_schema(tags=["Notificações"])
 class NotificationListView(generics.ListAPIView):
     serializer_class = NotificationSerializer
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):  # geração do schema OpenAPI
+            return Notification.objects.none()
         return Notification.objects.filter(recipient=self.request.user, is_deleted=False)
 
 
-@extend_schema(tags=["Notificacoes"])
+@extend_schema(
+    tags=["Notificações"],
+    request=None,
+    responses={200: inline_serializer("NotificationRead", {"detail": serializers.CharField()})},
+)
 class NotificationReadView(APIView):
     permission_classes = [permissions.IsAuthenticated]
 
@@ -34,7 +40,7 @@ class NotificationReadView(APIView):
 
 
 @extend_schema(
-    tags=["Notificacoes"],
+    tags=["Notificações"],
     request=None,
     responses={200: inline_serializer("NotificationReadAll", {"updated": serializers.IntegerField()})},
 )

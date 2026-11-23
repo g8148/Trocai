@@ -8,7 +8,7 @@ from .models import Review
 from .serializers import ReviewSerializer
 
 
-@extend_schema(tags=["Avaliacoes"])
+@extend_schema(tags=["Avaliações"])
 class ReviewListCreateView(generics.ListCreateAPIView):
     """Lista avaliacoes ou registra uma nova avaliacao apos devolucao."""
 

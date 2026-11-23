@@ -105,6 +105,8 @@ class LoanListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):  # geração do schema OpenAPI
+            return Loan.objects.none()
         return (
             _parties_queryset(self.request.user)
             .select_related("item", "borrower", "lender")
@@ -185,7 +187,7 @@ class LoanDetailView(generics.RetrieveAPIView):
         ).prefetch_related("item__images")
 
 
-@extend_schema(tags=["Empréstimos"])
+@extend_schema(tags=["Empréstimos"], request=None, responses={200: None})
 class LoanApproveView(APIView):
     """Aprova uma solicitação de empréstimo."""
 
@@ -213,7 +215,7 @@ class LoanApproveView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Empréstimos"])
+@extend_schema(tags=["Empréstimos"], request=None, responses={200: None})
 class LoanReturnView(APIView):
     """Registra a devolução de um item emprestado."""
 
@@ -241,7 +243,7 @@ class LoanReturnView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Empréstimos"])
+@extend_schema(tags=["Empréstimos"], request=None, responses={200: None})
 class LoanRejectView(APIView):
     """Rejeita uma solicitação de empréstimo (somente o dono do item)."""
 
@@ -269,7 +271,7 @@ class LoanRejectView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Empréstimos"])
+@extend_schema(tags=["Empréstimos"], request=None, responses={200: None})
 class LoanCancelView(APIView):
     """Cancela um empréstimo antes da retirada (somente o solicitante)."""
 
@@ -297,7 +299,7 @@ class LoanCancelView(APIView):
         return Response(status=status.HTTP_200_OK)
 
 
-@extend_schema(tags=["Empréstimos"])
+@extend_schema(tags=["Empréstimos"], request=None, responses={200: None})
 class LoanPickupView(APIView):
     """Confirma a retirada do item pelo solicitante (somente o solicitante)."""
 

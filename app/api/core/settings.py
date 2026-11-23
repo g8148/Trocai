@@ -254,7 +254,23 @@ SPECTACULAR_SETTINGS = {
         {"name": "Itens", "description": "Cadastro e gerenciamento de itens para empréstimo."},
         {"name": "Empréstimos", "description": "Solicitação, aprovação e devolução de empréstimos."},
         {"name": "Avaliações", "description": "Avaliações após a devolução de um empréstimo."},
+        {"name": "Notificações", "description": "Avisos do sistema para o usuário logado."},
+        {"name": "Denúncias", "description": "Denúncias de usuários, itens e empréstimos."},
+        {"name": "Chat", "description": "Conversas entre as partes de um empréstimo."},
     ],
+    # Versões fixas: o Redoc 3 (out/2026) virou módulo ES e o bundle carregado
+    # pelo drf-spectacular parou de renderizar com @latest.
+    "REDOC_DIST": "https://cdn.jsdelivr.net/npm/redoc@2.5.4",
+    "SWAGGER_UI_DIST": "https://cdn.jsdelivr.net/npm/swagger-ui-dist@5.36.0",
+    "POSTPROCESSING_HOOKS": [
+        "drf_spectacular.hooks.postprocess_schema_enums",
+        "core.schema.group_auth_endpoints",
+    ],
+    "ENUM_NAME_OVERRIDES": {
+        "UserStatusEnum": "accounts.models.User.StatusChoices",
+        "LoanStatusEnum": "loans.models.Loan.StatusChoices",
+        "ReportStatusEnum": "reports.models.Report.StatusChoices",
+    },
 }
 
 # =============================================================================
