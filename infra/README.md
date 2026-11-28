@@ -10,7 +10,9 @@ o que está neste repositório.
 | -- | -- | -- |
 | `deploy.sh` | fica no repo, roda de `/opt/Trocai/infra/deploy.sh` | Instala dependências, migra o banco, builda o front e reinicia os serviços |
 | `systemd/trocai-api.service` | `/etc/systemd/system/` | Roda a API Django com Gunicorn em `127.0.0.1:8000` |
-| `systemd/trocai-web.service` | `/etc/systemd/system/` | Roda o Next.js em produção na porta `3002` |
+| `systemd/trocai-web.service` | `/etc/systemd/system/` | Roda o Next.js em produção em `127.0.0.1:3002` |
+| `systemd/trocai-deadlines.service` | `/etc/systemd/system/` | Roda uma vez `manage.py process_loan_deadlines` (lembretes, atrasos e expiração de aceites) |
+| `systemd/trocai-deadlines.timer` | `/etc/systemd/system/` | Dispara o `trocai-deadlines.service` de hora em hora |
 | `cloudflared/config.example.yml` | `/etc/cloudflared/config.yml` | Expõe API e front pela internet via Cloudflare Tunnel, sem abrir portas |
 
 Nada aqui contém segredo. O `.env` da API e as credenciais do túnel do
@@ -27,8 +29,8 @@ Internet
    v
 Cloudflare Tunnel  (cloudflared.service)
    |
-   |-- api-trocai.<dominio>  --> localhost:8000  trocai-api  (Gunicorn/Django)
-   |-- trocai.<dominio>      --> localhost:3002  trocai-web  (Next.js)
+   |-- api-trocai.<dominio>  --> 127.0.0.1:8000  trocai-api  (Gunicorn/Django)
+   |-- trocai.<dominio>      --> 127.0.0.1:3002  trocai-web  (Next.js)
                                        |
                                        v
                                   PostgreSQL em container
@@ -141,8 +143,20 @@ unit de novo (passo 5) e trocar `localhost` por `127.0.0.1` no `service:` do
 ```bash
 sudo cp /opt/Trocai/infra/systemd/trocai-api.service /etc/systemd/system/
 sudo cp /opt/Trocai/infra/systemd/trocai-web.service /etc/systemd/system/
+sudo cp /opt/Trocai/infra/systemd/trocai-deadlines.service /etc/systemd/system/
+sudo cp /opt/Trocai/infra/systemd/trocai-deadlines.timer /etc/systemd/system/
 sudo systemctl daemon-reload
 sudo systemctl enable trocai-api trocai-web
+sudo systemctl enable --now trocai-deadlines.timer
+```
+
+O `trocai-deadlines.service` não recebe `enable` próprio: quem o dispara é o
+timer, de hora em hora (`Persistent=true` recupera uma execução perdida com a
+máquina desligada). A rotina é idempotente. Para conferir:
+
+```bash
+systemctl list-timers trocai-deadlines.timer
+journalctl -u trocai-deadlines.service -n 20
 ```
 
 Os units gravam log em `/var/log/trocai-api-*.log`. Crie os arquivos com dono
@@ -275,7 +289,7 @@ working tree suja.
   dados reais. O bind em `127.0.0.1` limita o acesso à própria máquina, e a
   Security List da Oracle bloqueia a porta na borda de qualquer forma.
 - **Nginx roda na VPS mas não serve o Trocaí.** O Cloudflare Tunnel fala direto
-  com `localhost:8000` e `localhost:3002`; nenhum site habilitado no nginx
+  com `127.0.0.1:8000` e `127.0.0.1:3002`; nenhum site habilitado no nginx
   referencia o projeto. Nada a configurar nele.
 - **Restart do Next com o build trocado embaixo.** O `npm run build` reescreve
   o `.next/` enquanto o serviço antigo ainda está no ar; entre o build e o
