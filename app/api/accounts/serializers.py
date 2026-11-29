@@ -1,5 +1,6 @@
 from dj_rest_auth.registration.serializers import RegisterSerializer
 from rest_framework import serializers
+from drf_spectacular.utils import extend_schema_field
 
 from .models import User
 
@@ -117,6 +118,7 @@ class UserPublicSerializer(serializers.ModelSerializer):
             "created_at",
         ]
 
+    @extend_schema_field(serializers.FloatField(allow_null=True))
     def get_average_rating(self, obj):
         reviews = obj.reviews_received.all()
         if not reviews.exists():

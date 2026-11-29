@@ -11,6 +11,8 @@ class ReportListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Report.objects.none()
         return Report.objects.filter(reporter=self.request.user)
 
     def perform_create(self, serializer):

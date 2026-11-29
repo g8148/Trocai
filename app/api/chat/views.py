@@ -19,6 +19,8 @@ class ConversationListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Conversation.objects.none()
         return (
             Conversation.objects.filter(participants=self.request.user)
             .prefetch_related("participants", "messages")
@@ -45,6 +47,8 @@ class MessageListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Message.objects.none()
         conversation = generics.get_object_or_404(
             Conversation.objects.prefetch_related("participants"),
             pk=self.kwargs["conversation_id"],

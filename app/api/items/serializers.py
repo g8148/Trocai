@@ -1,4 +1,5 @@
 from django.contrib.auth import get_user_model
+from drf_spectacular.utils import extend_schema_field
 from rest_framework import serializers
 
 from .models import Category, Item, ItemImage, SubCategory
@@ -76,7 +77,7 @@ class ItemSerializer(serializers.ModelSerializer):
             "created_at",
             "updated_at",
         ]
-
+    @extend_schema_field(serializers.URLField(allow_null=True))
     def get_cover_image(self, obj):
         cover = next((image for image in obj.images.all() if image.is_cover), None)
         if cover:

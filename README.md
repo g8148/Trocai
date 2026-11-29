@@ -49,8 +49,9 @@ python manage.py migrate
 python manage.py runserver
 ```
 
-API disponível em `http://localhost:8000`
-Documentação Swagger em `http://localhost:8000/api/docs/`
+Documentação Scalar em `http://localhost:8000/api/docs/`
+
+Swagger UI em `http://localhost:8000/api/docs/swagger/`
 
 ### Frontend
 
@@ -74,6 +75,41 @@ O Django gerencia toda a autenticação. O Next.js é apenas consumidor de token
 | `POST /api/auth/logout/` | Logout |
 | `POST /api/auth/social/google/` | Login via Google |
 | `GET /api/auth/user/` | Dados do usuário logado |
+
+## API
+
+A API REST do Trocai está hospedada publicamente e possui documentação interativa gerada com OpenAPI (drf-spectacular).
+
+- **Base URL:** https://api-trocai.gabrie.dev
+- **Scalar:** https://api-trocai.gabrie.dev/api/docs/
+- **Swagger UI:** https://api-trocai.gabrie.dev/api/docs/swagger/
+- **Redoc:** https://api-trocai.gabrie.dev/api/redoc/
+- **OpenAPI Schema:** https://api-trocai.gabrie.dev/api/schema/
+
+### Principais endpoints
+
+Os endpoints das aplicações listadas abaixo exigem autenticação, conforme as permissões definidas nas respectivas views.
+
+| Aplicação | Método | Endpoint | Descrição |
+|---|---|---|---|
+| Itens | GET, POST | `/api/items/` | Listar e cadastrar itens |
+| Itens | GET, PUT, PATCH, DELETE | `/api/items/{uuid}/` | Consultar, atualizar e excluir item |
+| Itens | GET | `/api/items/categories/` | Listar categorias |
+| Itens | POST | `/api/items/images/upload/` | Enviar imagem |
+| Usuários | GET | `/api/accounts/me/` | Consultar próprio perfil |
+| Usuários | PUT, PATCH | `/api/accounts/me/` | Atualizar próprio perfil |
+| Usuários | GET | `/api/accounts/{uuid}/` | Consultar perfil de usuário |
+| Empréstimos | GET, POST | `/api/loans/` | Listar e solicitar empréstimos |
+| Empréstimos | GET | `/api/loans/{uuid}/` | Consultar empréstimo |
+| Empréstimos | POST | `/api/loans/{uuid}/approve/` | Aprovar empréstimo |
+| Empréstimos | POST | `/api/loans/{uuid}/return/` | Registrar devolução |
+| Avaliações | GET, POST | `/api/reviews/` | Listar e registrar avaliações |
+| Notificações | GET | `/api/notifications/` | Listar notificações |
+| Notificações | POST | `/api/notifications/{uuid}/read/` | Marcar notificação como lida |
+| Denúncias | GET, POST | `/api/reports/` | Listar e registrar denúncias |
+| Chat | GET, POST | `/api/chat/` | Listar e criar conversas |
+| Chat | GET | `/api/chat/{uuid}/` | Consultar conversa |
+| Chat | GET, POST | `/api/chat/{uuid}/messages/` | Listar e enviar mensagens |
 
 ## Apps do backend
 

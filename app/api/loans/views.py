@@ -22,6 +22,8 @@ class LoanListCreateView(generics.ListCreateAPIView):
     permission_classes = [permissions.IsAuthenticated]
 
     def get_queryset(self):
+        if getattr(self, "swagger_fake_view", False):
+            return Loan.objects.none()
         user = self.request.user
         return Loan.objects.filter(Q(borrower=user) | Q(lender=user))
 
@@ -52,22 +54,25 @@ class LoanDetailView(generics.RetrieveAPIView):
 @extend_schema(tags=['Empréstimos'])
 class LoanApproveView(APIView):
     """Aprova uma solicitação de empréstimo (somente o dono do item)."""
-
     permission_classes = [permissions.IsAuthenticated]
-
+    @extend_schema(
+        request=None,
+        responses={
+            200: None,
+            400: None,
+            403: None,
+        },
+    )
     @transaction.atomic
     def post(self, request, pk):
         loan = get_object_or_404(Loan, pk=pk)
-
         if request.user != loan.lender:
             return Response(status=status.HTTP_403_FORBIDDEN)
-
         if loan.status != Loan.StatusChoices.PENDING:
             return Response(
                 {"detail": "Apenas empréstimos pendentes podem ser aprovados."},
                 status=status.HTTP_400_BAD_REQUEST,
             )
-
         loan.status = Loan.StatusChoices.APPROVED
         loan.item.availability = Item.AvailabilityChoices.BORROWED
         loan.item.save()
@@ -80,7 +85,14 @@ class LoanReturnView(APIView):
     """Registra a devolução de um item emprestado."""
 
     permission_classes = [permissions.IsAuthenticated]
-
+    @extend_schema(
+        request=None,
+        responses={
+            200: None,
+            400: None,
+            403: None,
+        },
+    )
     @transaction.atomic
     def post(self, request, pk):
         loan = get_object_or_404(Loan, pk=pk)
