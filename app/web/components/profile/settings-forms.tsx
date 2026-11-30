@@ -343,7 +343,7 @@ export function AddressForm({
           onChange={(radius) =>
             setValues((current) => ({ ...current, search_radius_km: radius }))
           }
-          buttonClassName="h-12"
+          buttonClassName="h-12 whitespace-nowrap"
         />
       </fieldset>
       <Button
