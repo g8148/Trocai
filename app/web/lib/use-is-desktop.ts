@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react"
 
-const DESKTOP_QUERY = "(min-width: 64rem)"
+export const DESKTOP_QUERY = "(min-width: 64rem)"
 
 export function useIsDesktop() {
   const [desktop, setDesktop] = useState(false)

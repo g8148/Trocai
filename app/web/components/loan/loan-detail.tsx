@@ -40,6 +40,7 @@ import { formatShortDate } from "@/lib/format"
 import type { LoanAction } from "@/lib/labels"
 import { useAction } from "@/lib/use-action"
 import { useIsDesktop } from "@/lib/use-is-desktop"
+import { useVisualViewportHeight } from "@/lib/use-visual-viewport-height"
 import { toast } from "sonner"
 import { DisputeDialog } from "./dispute-dialog"
 import { LoanMenu } from "./loan-menu"
@@ -90,6 +91,7 @@ export function LoanDetail({
 }) {
   const router = useRouter()
   const desktop = useIsDesktop()
+  useVisualViewportHeight()
   const [loan, setLoan] = useState(initialLoan)
   const [current, setCurrent] = useState<LoanAction | null>(null)
   const [confirm, setConfirm] = useState<"reject" | "cancel" | null>(null)
@@ -188,7 +190,7 @@ export function LoanDetail({
   return (
     <>
       {/* Celular: topo, próximo passo e chat ocupando o resto da tela. */}
-      <div className="flex h-svh flex-col lg:hidden">
+      <div className="flex h-(--app-height,100svh) flex-col lg:hidden">
         <header className="flex items-center gap-2 border-b border-line px-2 py-2">
           <Link
             href="/loans"

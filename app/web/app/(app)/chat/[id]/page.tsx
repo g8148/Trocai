@@ -4,6 +4,7 @@ import Link from "next/link"
 import { notFound } from "next/navigation"
 
 import { ChatThread } from "@/components/chat/chat-thread"
+import { ViewportFrame } from "@/components/chat/viewport-frame"
 import { itemCover } from "@/components/trocai/item-card"
 import { UserAvatar } from "@/components/ui/avatar"
 import { Button } from "@/components/ui/button"
@@ -36,7 +37,7 @@ export default async function ConversationPage({
   const isMine = item?.owner.id === me?.id
 
   return (
-    <div className="flex h-svh flex-col lg:h-full">
+    <ViewportFrame className="flex h-(--app-height,100svh) flex-col lg:h-full">
       <header className="flex items-center gap-2 border-b border-line px-2 py-2 lg:px-6 lg:py-3">
         <Link
           href="/chat"
@@ -111,6 +112,6 @@ export default async function ConversationPage({
         meId={me?.id ?? null}
         className="bg-paper"
       />
-    </div>
+    </ViewportFrame>
   )
 }
