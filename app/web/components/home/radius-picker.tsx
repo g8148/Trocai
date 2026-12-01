@@ -44,7 +44,10 @@ export function RadiusPicker({ value }: { value: number }) {
         onChange={choose}
         labelledBy={labelId}
         disabled={save.pending}
-        buttonClassName="h-11 px-4 lg:flex-none"
+        // Raio salvo fora da lista vira um 5º botão: quebra a linha em vez
+        // de criar scroll horizontal em 360px.
+        className="flex-wrap"
+        buttonClassName="h-11 shrink-0 px-4 whitespace-nowrap lg:flex-none"
       />
       <span className="hidden lg:inline">de você</span>
     </div>

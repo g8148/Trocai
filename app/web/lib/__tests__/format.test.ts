@@ -19,8 +19,9 @@ describe("formatDistance", () => {
     expect(formatDistance(1.5, true)).toBe("A 1,5 km de você")
   })
 
-  it("avisa quando está fora da distância", () => {
-    expect(formatDistance(6, false)).toBe("A 6 km · fora da sua distância")
+  it("avisa quando está fora do raio", () => {
+    expect(formatDistance(6, false)).toBe("A 6 km · fora do raio")
+    expect(formatDistance(118.5, false)).toBe("A 118,5 km · fora do raio")
   })
 
   it("sem distância não devolve texto", () => {

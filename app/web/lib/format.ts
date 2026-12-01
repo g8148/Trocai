@@ -63,7 +63,7 @@ export function formatDistance(
       ? `${Math.round(km * 1000)} m`
       : `${Number.isInteger(km) ? km : decimal(km, 1)} km`
   return within === false
-    ? `A ${distance} · fora da sua distância`
+    ? `A ${distance} · fora do raio`
     : `A ${distance} de você`
 }
 
