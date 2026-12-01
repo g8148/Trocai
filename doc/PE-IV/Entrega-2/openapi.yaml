@@ -1,0 +1,2996 @@
+openapi: 3.0.3
+info:
+  title: Trocai API
+  version: 1.0.0
+  description: API do sistema Trocai — Plataforma de empréstimo de ferramentas e serviços
+    comunitários.
+paths:
+  /api/accounts/{id}/:
+    get:
+      operationId: accounts_retrieve
+      description: Retorna os dados públicos de um usuário pelo ID.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Usuários
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserPublic'
+          description: ''
+  /api/accounts/me/:
+    get:
+      operationId: accounts_me_retrieve
+      description: Retorna ou atualiza os dados do usuário autenticado.
+      tags:
+      - Usuários
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+    put:
+      operationId: accounts_me_update
+      description: Retorna ou atualiza os dados do usuário autenticado.
+      tags:
+      - Usuários
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+    patch:
+      operationId: accounts_me_partial_update
+      description: Retorna ou atualiza os dados do usuário autenticado.
+      tags:
+      - Usuários
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+  /api/accounts/me/badges/:
+    get:
+      operationId: accounts_me_badges_retrieve
+      description: Contadores do sino e da aba Trocas.
+      tags:
+      - Usuários
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserBadges'
+          description: ''
+  /api/auth/login/:
+    post:
+      operationId: auth_login_create
+      description: |-
+        Check the credentials and return the REST Token
+        if the credentials are valid and authenticated.
+        Calls Django Auth login method to register User ID
+        in Django session framework
+
+        Accept the following POST parameters: username, password
+        Return the REST Framework Token Object's key.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Login'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Login'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Login'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JWT'
+          description: ''
+  /api/auth/logout/:
+    post:
+      operationId: auth_logout_create
+      description: |-
+        Calls Django logout method and delete the Token object
+        assigned to the current User object.
+
+        Accepts/Returns nothing.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Logout'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Logout'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Logout'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/password/change/:
+    post:
+      operationId: auth_password_change_create
+      description: |-
+        Calls Django Auth SetPasswordForm save method.
+
+        Accepts the following POST parameters: new_password1, new_password2
+        Returns the success/fail message.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordChange'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/password/reset/:
+    post:
+      operationId: auth_password_reset_create
+      description: |-
+        Calls Django Auth PasswordResetForm save method.
+
+        Accepts the following POST parameters: email
+        Returns the success/fail message.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordReset'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/password/reset/confirm/:
+    post:
+      operationId: auth_password_reset_confirm_create
+      description: |-
+        Password reset e-mail link is confirmed, therefore
+        this resets the user's password.
+
+        Accepts the following POST parameters: token, uid,
+            new_password1, new_password2
+        Returns the success/fail message.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PasswordResetConfirm'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/registration/:
+    post:
+      operationId: auth_registration_create
+      description: |-
+        Registers a new user.
+
+        Accepts the following POST parameters: username, email, password1, password2.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CustomRegister'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/CustomRegister'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/CustomRegister'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/JWT'
+          description: ''
+  /api/auth/registration/resend-email/:
+    post:
+      operationId: auth_registration_resend_email_create
+      description: |-
+        Resends another email to an unverified email.
+
+        Accepts the following POST parameter: email.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ResendEmailVerification'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ResendEmailVerification'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ResendEmailVerification'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/registration/verify-email/:
+    post:
+      operationId: auth_registration_verify_email_create
+      description: |-
+        Verifies the email associated with the provided key.
+
+        Accepts the following POST parameter: key.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/VerifyEmail'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/VerifyEmail'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/VerifyEmail'
+        required: true
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RestAuthDetail'
+          description: ''
+  /api/auth/social/google/:
+    post:
+      operationId: auth_social_google_create
+      description: Realiza login via Google OAuth2 e retorna tokens JWT.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SocialLogin'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/SocialLogin'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/SocialLogin'
+      security:
+      - jwtAuth: []
+      - {}
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SocialLogin'
+          description: ''
+  /api/auth/token/refresh/:
+    post:
+      operationId: auth_token_refresh_create
+      description: |-
+        Takes a refresh type JSON web token and returns an access type JSON web
+        token if the refresh token is valid.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenRefresh'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenRefresh'
+          description: ''
+  /api/auth/token/verify/:
+    post:
+      operationId: auth_token_verify_create
+      description: |-
+        Takes a token and indicates if it is valid.  This view provides no
+        information about a token's fitness for a particular use.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/TokenVerify'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/TokenVerify'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/TokenVerify'
+        required: true
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/TokenVerify'
+          description: ''
+  /api/auth/user/:
+    get:
+      operationId: auth_user_retrieve
+      description: |-
+        Reads and updates UserModel fields
+        Accepts GET, PUT, PATCH methods.
+
+        Default accepted fields: username, first_name, last_name
+        Default display fields: pk, username, email, first_name, last_name
+        Read-only fields: pk, email
+
+        Returns UserModel fields.
+      tags:
+      - Autenticação
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+    put:
+      operationId: auth_user_update
+      description: |-
+        Reads and updates UserModel fields
+        Accepts GET, PUT, PATCH methods.
+
+        Default accepted fields: username, first_name, last_name
+        Default display fields: pk, username, email, first_name, last_name
+        Read-only fields: pk, email
+
+        Returns UserModel fields.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/UserDetail'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+    patch:
+      operationId: auth_user_partial_update
+      description: |-
+        Reads and updates UserModel fields
+        Accepts GET, PUT, PATCH methods.
+
+        Default accepted fields: username, first_name, last_name
+        Default display fields: pk, username, email, first_name, last_name
+        Read-only fields: pk, email
+
+        Returns UserModel fields.
+      tags:
+      - Autenticação
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedUserDetail'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/UserDetail'
+          description: ''
+  /api/chat/:
+    get:
+      operationId: chat_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Chat
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedConversationList'
+          description: ''
+    post:
+      operationId: chat_create
+      tags:
+      - Chat
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Conversation'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Conversation'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Conversation'
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+          description: ''
+  /api/chat/{conversation_id}/messages/:
+    get:
+      operationId: chat_messages_list
+      parameters:
+      - in: path
+        name: conversation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Chat
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                type: array
+                items:
+                  $ref: '#/components/schemas/Message'
+          description: ''
+    post:
+      operationId: chat_messages_create
+      parameters:
+      - in: path
+        name: conversation_id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Chat
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Message'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Message'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Message'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Message'
+          description: ''
+  /api/chat/{id}/:
+    get:
+      operationId: chat_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Chat
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Conversation'
+          description: ''
+  /api/items/:
+    get:
+      operationId: items_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedItemList'
+          description: ''
+    post:
+      operationId: items_create
+      tags:
+      - Itens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Item'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Item'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+          description: ''
+  /api/items/{id}/:
+    get:
+      operationId: items_retrieve
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+          description: ''
+    put:
+      operationId: items_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Itens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Item'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Item'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Item'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+          description: ''
+    patch:
+      operationId: items_partial_update
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Itens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/PatchedItem'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/PatchedItem'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/PatchedItem'
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Item'
+          description: ''
+    delete:
+      operationId: items_destroy
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '204':
+          description: No response body
+  /api/items/{id}/similar/:
+    get:
+      operationId: items_similar_retrieve
+      description: 'Item: "Quem pegou isso também pegou" e "Parecidos perto de você".'
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SimilarItemsResponse'
+          description: ''
+  /api/items/categories/:
+    get:
+      operationId: items_categories_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedCategoryList'
+          description: ''
+  /api/items/images/upload/:
+    post:
+      operationId: items_images_upload_create
+      tags:
+      - Itens
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ImageUpload'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/ImageUpload'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/ImageUpload'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/ImageUpload'
+          description: ''
+  /api/items/recommended/:
+    get:
+      operationId: items_recommended_retrieve
+      description: 'Início: "Recomendados para você" ou, sem histórico, "Populares
+        perto de você".'
+      tags:
+      - Itens
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/RecommendedItemsResponse'
+          description: ''
+  /api/loans/:
+    get:
+      operationId: loans_list
+      description: Lista os empréstimos do usuário ou solicita um novo empréstimo.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedLoanList'
+          description: ''
+    post:
+      operationId: loans_create
+      description: Lista os empréstimos do usuário ou solicita um novo empréstimo.
+      tags:
+      - Empréstimos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Loan'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Loan'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Loan'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+          description: ''
+  /api/loans/{id}/:
+    get:
+      operationId: loans_retrieve
+      description: Retorna os detalhes de um empréstimo específico.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Loan'
+          description: ''
+  /api/loans/{id}/approve/:
+    post:
+      operationId: loans_approve_create
+      description: Aprova uma solicitação de empréstimo.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/loans/{id}/cancel/:
+    post:
+      operationId: loans_cancel_create
+      description: Cancela um empréstimo antes da retirada (somente o solicitante).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/loans/{id}/dispute/:
+    post:
+      operationId: loans_dispute_create
+      description: Abre uma disputa (qualquer parte, com o empréstimo em andamento
+        ou atrasado).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoanDisputeRequest'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/LoanDisputeRequest'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/LoanDisputeRequest'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/loans/{id}/pickup/:
+    post:
+      operationId: loans_pickup_create
+      description: Confirma a retirada do item pelo solicitante (somente o solicitante).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/loans/{id}/reject/:
+    post:
+      operationId: loans_reject_create
+      description: Rejeita uma solicitação de empréstimo (somente o dono do item).
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/loans/{id}/return/:
+    post:
+      operationId: loans_return_create
+      description: Registra a devolução de um item emprestado.
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Empréstimos
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          description: No response body
+  /api/notifications/:
+    get:
+      operationId: notifications_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Notificações
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedNotificationList'
+          description: ''
+  /api/notifications/{id}/read/:
+    post:
+      operationId: notifications_read_create
+      parameters:
+      - in: path
+        name: id
+        schema:
+          type: string
+          format: uuid
+        required: true
+      tags:
+      - Notificações
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationRead'
+          description: ''
+  /api/notifications/read-all/:
+    post:
+      operationId: notifications_read_all_create
+      tags:
+      - Notificações
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/NotificationReadAll'
+          description: ''
+  /api/reports/:
+    get:
+      operationId: reports_list
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Denúncias
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReportList'
+          description: ''
+    post:
+      operationId: reports_create
+      tags:
+      - Denúncias
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Report'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Report'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Report'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Report'
+          description: ''
+  /api/reviews/:
+    get:
+      operationId: reviews_list
+      description: Lista avaliacoes ou registra uma nova avaliacao apos devolucao.
+      parameters:
+      - name: ordering
+        required: false
+        in: query
+        description: Qual campo usar ao ordenar os resultados.
+        schema:
+          type: string
+      - name: page
+        required: false
+        in: query
+        description: Um número de página dentro do conjunto de resultados paginado.
+        schema:
+          type: integer
+      - name: page_size
+        required: false
+        in: query
+        description: Número de resultados a serem retornados por página.
+        schema:
+          type: integer
+      - name: search
+        required: false
+        in: query
+        description: Um termo de busca.
+        schema:
+          type: string
+      tags:
+      - Avaliações
+      security:
+      - jwtAuth: []
+      responses:
+        '200':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PaginatedReviewList'
+          description: ''
+    post:
+      operationId: reviews_create
+      description: Lista avaliacoes ou registra uma nova avaliacao apos devolucao.
+      tags:
+      - Avaliações
+      requestBody:
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/Review'
+          application/x-www-form-urlencoded:
+            schema:
+              $ref: '#/components/schemas/Review'
+          multipart/form-data:
+            schema:
+              $ref: '#/components/schemas/Review'
+        required: true
+      security:
+      - jwtAuth: []
+      responses:
+        '201':
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Review'
+          description: ''
+components:
+  schemas:
+    AvailabilityEnum:
+      enum:
+      - available
+      - borrowed
+      - reserved
+      - unavailable
+      type: string
+      description: |-
+        * `available` - Disponivel
+        * `borrowed` - Emprestado
+        * `reserved` - Reservado
+        * `unavailable` - Indisponivel
+    Category:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+        type:
+          $ref: '#/components/schemas/CategoryTypeEnum'
+        icon:
+          type: string
+          description: Nome do icone
+          maxLength: 50
+        subcategories:
+          type: array
+          items:
+            $ref: '#/components/schemas/SubCategoryOption'
+          readOnly: true
+      required:
+      - id
+      - name
+      - subcategories
+      - type
+    CategoryTypeEnum:
+      enum:
+      - tool
+      - service
+      type: string
+      description: |-
+        * `tool` - Ferramenta
+        * `service` - Servico
+    ChatParticipant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - id
+    ConditionEnum:
+      enum:
+      - new
+      - good
+      - used
+      - worn
+      type: string
+      description: |-
+        * `new` - Novo
+        * `good` - Bom estado
+        * `used` - Usado
+        * `worn` - Desgastado
+    Conversation:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        participants:
+          type: array
+          items:
+            $ref: '#/components/schemas/ChatParticipant'
+          readOnly: true
+        item:
+          type: string
+          format: uuid
+          nullable: true
+          description: Item relacionado a esta conversa
+        item_name:
+          type: string
+          readOnly: true
+        target_user:
+          type: string
+          format: uuid
+          writeOnly: true
+        last_message:
+          allOf:
+          - $ref: '#/components/schemas/Message'
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - item_name
+      - last_message
+      - participants
+      - updated_at
+    CustomRegister:
+      type: object
+      description: Serializer customizado para registro com campos extras.
+      properties:
+        email:
+          type: string
+          format: email
+        password1:
+          type: string
+          writeOnly: true
+        password2:
+          type: string
+          writeOnly: true
+        cpf:
+          type: string
+          maxLength: 14
+        phone:
+          type: string
+          maxLength: 20
+        first_name:
+          type: string
+          maxLength: 150
+        last_name:
+          type: string
+          maxLength: 150
+        zip_code:
+          type: string
+          maxLength: 9
+        street:
+          type: string
+          maxLength: 255
+        neighborhood:
+          type: string
+          maxLength: 255
+        city:
+          type: string
+          maxLength: 255
+        state:
+          type: string
+          maxLength: 2
+      required:
+      - city
+      - cpf
+      - email
+      - first_name
+      - last_name
+      - password1
+      - password2
+      - state
+      - street
+      - zip_code
+    ImageUpload:
+      type: object
+      properties:
+        file:
+          type: string
+          format: uri
+      required:
+      - file
+    Item:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/Owner'
+          readOnly: true
+        subcategory:
+          type: string
+          format: uuid
+          nullable: true
+        subcategory_name:
+          type: string
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_type:
+          type: string
+          readOnly: true
+        segregation:
+          allOf:
+          - $ref: '#/components/schemas/SegregationEnum'
+          description: |-
+            Nivel de uso/qualidade da ferramenta
+
+            * `hobby` - Hobby
+            * `semi_professional` - Semi Profissional
+            * `professional` - Profissional
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        estimated_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Valor estimado informativo (nao eh venda - RF002)
+        availability:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityEnum'
+          readOnly: true
+        allow_reservation:
+          type: boolean
+          description: Permite reserva antecipada (RF005)
+        is_active:
+          type: boolean
+        times_borrowed:
+          type: integer
+          readOnly: true
+        cover_image:
+          type: string
+          nullable: true
+          readOnly: true
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        review_count:
+          type: integer
+          readOnly: true
+        distance_km:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        within_radius:
+          type: boolean
+          nullable: true
+          readOnly: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemImage'
+          readOnly: true
+        image_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+            maxLength: 500
+          writeOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - availability
+      - average_rating
+      - category_name
+      - category_type
+      - cover_image
+      - created_at
+      - description
+      - distance_km
+      - id
+      - images
+      - name
+      - owner
+      - review_count
+      - subcategory_name
+      - times_borrowed
+      - updated_at
+      - within_radius
+    ItemImage:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        image:
+          type: string
+          format: uri
+          maxLength: 500
+        is_cover:
+          type: boolean
+      required:
+      - id
+      - image
+    JWT:
+      type: object
+      description: Serializer for JWT authentication.
+      properties:
+        access:
+          type: string
+        refresh:
+          type: string
+        user:
+          $ref: '#/components/schemas/UserDetail'
+      required:
+      - access
+      - refresh
+      - user
+    Loan:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        item:
+          type: string
+          format: uuid
+        item_name:
+          type: string
+          readOnly: true
+        item_cover:
+          type: string
+          nullable: true
+          readOnly: true
+        item_owner_id:
+          type: string
+          format: uuid
+          readOnly: true
+        borrower:
+          allOf:
+          - $ref: '#/components/schemas/Participant'
+          readOnly: true
+        lender:
+          allOf:
+          - $ref: '#/components/schemas/Participant'
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/LoanStatusEnum'
+          readOnly: true
+        pickup_date:
+          type: string
+          format: date-time
+          description: Data/hora combinada para retirada
+        expected_return_date:
+          type: string
+          format: date-time
+        actual_return_date:
+          type: string
+          format: date-time
+          readOnly: true
+          nullable: true
+          description: Data/hora real da devolução
+        borrower_notes:
+          type: string
+        lender_notes:
+          type: string
+        requested_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        conversation:
+          type: string
+          format: uuid
+          readOnly: true
+          nullable: true
+        available_actions:
+          type: array
+          items:
+            type: string
+          readOnly: true
+        my_role:
+          type: string
+          nullable: true
+          readOnly: true
+      required:
+      - actual_return_date
+      - available_actions
+      - borrower
+      - conversation
+      - expected_return_date
+      - id
+      - item
+      - item_cover
+      - item_name
+      - item_owner_id
+      - lender
+      - my_role
+      - pickup_date
+      - requested_at
+      - status
+      - updated_at
+    LoanDisputeRequest:
+      type: object
+      properties:
+        reason:
+          type: string
+      required:
+      - reason
+    LoanStatusEnum:
+      enum:
+      - pending
+      - approved
+      - rejected
+      - in_progress
+      - returned
+      - overdue
+      - cancelled
+      - disputed
+      type: string
+      description: |-
+        * `pending` - Pendente
+        * `approved` - Aprovado
+        * `rejected` - Rejeitado
+        * `in_progress` - Em andamento
+        * `returned` - Devolvido
+        * `overdue` - Atrasado
+        * `cancelled` - Cancelado
+        * `disputed` - Em disputa
+    Login:
+      type: object
+      properties:
+        username:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+      required:
+      - password
+    Logout:
+      type: object
+      properties:
+        refresh:
+          type: string
+      required:
+      - refresh
+    Message:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        conversation:
+          type: string
+          format: uuid
+          readOnly: true
+        sender:
+          allOf:
+          - $ref: '#/components/schemas/ChatParticipant'
+          readOnly: true
+        content:
+          type: string
+        is_read:
+          type: boolean
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - content
+      - conversation
+      - created_at
+      - id
+      - is_read
+      - sender
+    ModeEnum:
+      enum:
+      - personal
+      - popular
+      type: string
+      description: |-
+        * `personal` - personal
+        * `popular` - popular
+    Notification:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        type:
+          $ref: '#/components/schemas/NotificationTypeEnum'
+        title:
+          type: string
+          maxLength: 200
+        message:
+          type: string
+        is_read:
+          type: boolean
+        related_object_type:
+          type: string
+          maxLength: 50
+        related_object_id:
+          type: string
+          format: uuid
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - message
+      - title
+      - type
+    NotificationRead:
+      type: object
+      properties:
+        detail:
+          type: string
+      required:
+      - detail
+    NotificationReadAll:
+      type: object
+      properties:
+        updated:
+          type: integer
+      required:
+      - updated
+    NotificationTypeEnum:
+      enum:
+      - loan_request
+      - loan_approved
+      - loan_rejected
+      - return_reminder
+      - return_overdue
+      - reservation
+      - new_message
+      - review
+      - system
+      type: string
+      description: |-
+        * `loan_request` - Solicitação de empréstimo
+        * `loan_approved` - Empréstimo aprovado
+        * `loan_rejected` - Empréstimo rejeitado
+        * `return_reminder` - Lembrete de devolução
+        * `return_overdue` - Devolução atrasada
+        * `reservation` - Nova reserva
+        * `new_message` - Nova mensagem
+        * `review` - Nova avaliação
+        * `system` - Sistema
+    Owner:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        last_initial:
+          type: string
+          readOnly: true
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        city:
+          type: string
+          maxLength: 255
+      required:
+      - id
+      - last_initial
+    PaginatedCategoryList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Category'
+    PaginatedConversationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Conversation'
+    PaginatedItemList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Item'
+    PaginatedLoanList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Loan'
+    PaginatedNotificationList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Notification'
+    PaginatedReportList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Report'
+    PaginatedReviewList:
+      type: object
+      required:
+      - count
+      - results
+      properties:
+        count:
+          type: integer
+          example: 123
+        next:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=4
+        previous:
+          type: string
+          nullable: true
+          format: uri
+          example: http://api.example.org/accounts/?page=2
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/Review'
+    Participant:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - id
+    PasswordChange:
+      type: object
+      properties:
+        old_password:
+          type: string
+          maxLength: 128
+        new_password1:
+          type: string
+          maxLength: 128
+        new_password2:
+          type: string
+          maxLength: 128
+      required:
+      - new_password1
+      - new_password2
+      - old_password
+    PasswordReset:
+      type: object
+      description: |-
+        O link do e-mail abre a tela do front, que confirma em
+        /api/auth/password/reset/confirm/.
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+      - email
+    PasswordResetConfirm:
+      type: object
+      description: Serializer for confirming a password reset attempt.
+      properties:
+        new_password1:
+          type: string
+          maxLength: 128
+        new_password2:
+          type: string
+          maxLength: 128
+        uid:
+          type: string
+        token:
+          type: string
+      required:
+      - new_password1
+      - new_password2
+      - token
+      - uid
+    PatchedItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/Owner'
+          readOnly: true
+        subcategory:
+          type: string
+          format: uuid
+          nullable: true
+        subcategory_name:
+          type: string
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_type:
+          type: string
+          readOnly: true
+        segregation:
+          allOf:
+          - $ref: '#/components/schemas/SegregationEnum'
+          description: |-
+            Nivel de uso/qualidade da ferramenta
+
+            * `hobby` - Hobby
+            * `semi_professional` - Semi Profissional
+            * `professional` - Profissional
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        estimated_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Valor estimado informativo (nao eh venda - RF002)
+        availability:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityEnum'
+          readOnly: true
+        allow_reservation:
+          type: boolean
+          description: Permite reserva antecipada (RF005)
+        is_active:
+          type: boolean
+        times_borrowed:
+          type: integer
+          readOnly: true
+        cover_image:
+          type: string
+          nullable: true
+          readOnly: true
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        review_count:
+          type: integer
+          readOnly: true
+        distance_km:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        within_radius:
+          type: boolean
+          nullable: true
+          readOnly: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemImage'
+          readOnly: true
+        image_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+            maxLength: 500
+          writeOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    PatchedUserDetail:
+      type: object
+      description: Serializer para detalhes do usuario (usado pelo dj-rest-auth).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          title: Usuário
+          description: Obrigatório. 150 caracteres ou menos. Letras, números e @/./+/-/_
+            apenas.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          title: Endereço de email
+          maxLength: 254
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        last_name:
+          type: string
+          title: Último nome
+          maxLength: 150
+        cpf:
+          type: string
+          description: CPF unico do usuario (RNF002)
+          pattern: ^\d{3}\.\d{3}\.\d{3}-\d{2}$
+          maxLength: 14
+        phone:
+          type: string
+          pattern: ^\(\d{2}\)\s?\d{4,5}-\d{4}$
+          maxLength: 20
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        zip_code:
+          type: string
+          maxLength: 9
+        street:
+          type: string
+          maxLength: 255
+        neighborhood:
+          type: string
+          maxLength: 255
+        city:
+          type: string
+          maxLength: 255
+        state:
+          type: string
+          maxLength: 2
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,7})?$
+          readOnly: true
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,7})?$
+          readOnly: true
+          nullable: true
+        geocoding_failed:
+          type: boolean
+          readOnly: true
+          description: True quando a geocodificacao falhou para o endereco atual.
+        search_radius_km:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Raio de busca em km (RF001 - padrao 5km)
+        status:
+          allOf:
+          - $ref: '#/components/schemas/UserStatusEnum'
+          description: |-
+            Status de disponibilidade (RF010)
+
+            * `available` - Disponivel
+            * `away` - Ausente
+            * `blocked` - Bloqueado
+        email_verified:
+          type: boolean
+          readOnly: true
+        phone_verified:
+          type: boolean
+          readOnly: true
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+    RecommendedItem:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 200
+        description:
+          type: string
+        owner:
+          allOf:
+          - $ref: '#/components/schemas/Owner'
+          readOnly: true
+        subcategory:
+          type: string
+          format: uuid
+          nullable: true
+        subcategory_name:
+          type: string
+          readOnly: true
+        category_name:
+          type: string
+          readOnly: true
+        category_type:
+          type: string
+          readOnly: true
+        segregation:
+          allOf:
+          - $ref: '#/components/schemas/SegregationEnum'
+          description: |-
+            Nivel de uso/qualidade da ferramenta
+
+            * `hobby` - Hobby
+            * `semi_professional` - Semi Profissional
+            * `professional` - Profissional
+        condition:
+          $ref: '#/components/schemas/ConditionEnum'
+        estimated_value:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,8}(?:\.\d{0,2})?$
+          nullable: true
+          description: Valor estimado informativo (nao eh venda - RF002)
+        availability:
+          allOf:
+          - $ref: '#/components/schemas/AvailabilityEnum'
+          readOnly: true
+        allow_reservation:
+          type: boolean
+          description: Permite reserva antecipada (RF005)
+        is_active:
+          type: boolean
+        times_borrowed:
+          type: integer
+          readOnly: true
+        cover_image:
+          type: string
+          nullable: true
+          readOnly: true
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        review_count:
+          type: integer
+          readOnly: true
+        distance_km:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        within_radius:
+          type: boolean
+          nullable: true
+          readOnly: true
+        images:
+          type: array
+          items:
+            $ref: '#/components/schemas/ItemImage'
+          readOnly: true
+        image_urls:
+          type: array
+          items:
+            type: string
+            format: uri
+            maxLength: 500
+          writeOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+        reason:
+          type: object
+          additionalProperties: {}
+          readOnly: true
+      required:
+      - availability
+      - average_rating
+      - category_name
+      - category_type
+      - cover_image
+      - created_at
+      - description
+      - distance_km
+      - id
+      - images
+      - name
+      - owner
+      - reason
+      - review_count
+      - subcategory_name
+      - times_borrowed
+      - updated_at
+      - within_radius
+    RecommendedItemsResponse:
+      type: object
+      properties:
+        mode:
+          $ref: '#/components/schemas/ModeEnum'
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendedItem'
+      required:
+      - mode
+      - results
+    Report:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        reporter:
+          allOf:
+          - $ref: '#/components/schemas/Reporter'
+          readOnly: true
+        target_type:
+          $ref: '#/components/schemas/TargetTypeEnum'
+        target_user:
+          type: string
+          format: uuid
+          nullable: true
+        target_item:
+          type: string
+          format: uuid
+          nullable: true
+        target_loan:
+          type: string
+          format: uuid
+          nullable: true
+        reason:
+          type: string
+        description:
+          type: string
+        evidence:
+          type: string
+          format: uri
+          nullable: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/ReportStatusEnum'
+          readOnly: true
+        admin_notes:
+          type: string
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - admin_notes
+      - created_at
+      - description
+      - id
+      - reason
+      - reporter
+      - status
+      - target_type
+      - updated_at
+    ReportStatusEnum:
+      enum:
+      - pending
+      - reviewing
+      - resolved
+      - dismissed
+      type: string
+      description: |-
+        * `pending` - Pendente
+        * `reviewing` - Em analise
+        * `resolved` - Resolvido
+        * `dismissed` - Descartado
+    Reporter:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          title: Usuário
+          description: Obrigatório. 150 caracteres ou menos. Letras, números e @/./+/-/_
+            apenas.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+      required:
+      - id
+      - username
+    ResendEmailVerification:
+      type: object
+      properties:
+        email:
+          type: string
+          format: email
+      required:
+      - email
+    RestAuthDetail:
+      type: object
+      properties:
+        detail:
+          type: string
+          readOnly: true
+      required:
+      - detail
+    Review:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        loan:
+          type: string
+          format: uuid
+        reviewer:
+          allOf:
+          - $ref: '#/components/schemas/Reviewer'
+          readOnly: true
+        reviewed_user:
+          allOf:
+          - $ref: '#/components/schemas/Reviewer'
+          readOnly: true
+        item_rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+          description: Nota para o item (1-5)
+        user_rating:
+          type: integer
+          maximum: 5
+          minimum: 1
+          description: Nota para o usuário/fornecedor (1-5)
+        description:
+          type: string
+        image:
+          type: string
+          format: uri
+          nullable: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - created_at
+      - id
+      - item_rating
+      - loan
+      - reviewed_user
+      - reviewer
+      - user_rating
+    Reviewer:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+      required:
+      - id
+    SegregationEnum:
+      enum:
+      - hobby
+      - semi_professional
+      - professional
+      type: string
+      description: |-
+        * `hobby` - Hobby
+        * `semi_professional` - Semi Profissional
+        * `professional` - Profissional
+    SimilarItemsResponse:
+      type: object
+      properties:
+        results:
+          type: array
+          items:
+            $ref: '#/components/schemas/RecommendedItem'
+      required:
+      - results
+    SocialLogin:
+      type: object
+      properties:
+        access_token:
+          type: string
+        code:
+          type: string
+        id_token:
+          type: string
+    SubCategoryOption:
+      type: object
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        name:
+          type: string
+          maxLength: 100
+      required:
+      - id
+      - name
+    TargetTypeEnum:
+      enum:
+      - usuario
+      - item
+      - emprestimo
+      type: string
+      description: |-
+        * `usuario` - Usuario
+        * `item` - Item
+        * `emprestimo` - Emprestimo
+    TokenRefresh:
+      type: object
+      properties:
+        access:
+          type: string
+          readOnly: true
+        refresh:
+          type: string
+      required:
+      - access
+      - refresh
+    TokenVerify:
+      type: object
+      properties:
+        token:
+          type: string
+          writeOnly: true
+      required:
+      - token
+    UserBadges:
+      type: object
+      properties:
+        notifications_unread:
+          type: integer
+        loans_action_needed:
+          type: integer
+      required:
+      - loans_action_needed
+      - notifications_unread
+    UserDetail:
+      type: object
+      description: Serializer para detalhes do usuario (usado pelo dj-rest-auth).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        username:
+          type: string
+          title: Usuário
+          description: Obrigatório. 150 caracteres ou menos. Letras, números e @/./+/-/_
+            apenas.
+          pattern: ^[\w.@+-]+$
+          maxLength: 150
+        email:
+          type: string
+          format: email
+          title: Endereço de email
+          maxLength: 254
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        last_name:
+          type: string
+          title: Último nome
+          maxLength: 150
+        cpf:
+          type: string
+          description: CPF unico do usuario (RNF002)
+          pattern: ^\d{3}\.\d{3}\.\d{3}-\d{2}$
+          maxLength: 14
+        phone:
+          type: string
+          pattern: ^\(\d{2}\)\s?\d{4,5}-\d{4}$
+          maxLength: 20
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        zip_code:
+          type: string
+          maxLength: 9
+        street:
+          type: string
+          maxLength: 255
+        neighborhood:
+          type: string
+          maxLength: 255
+        city:
+          type: string
+          maxLength: 255
+        state:
+          type: string
+          maxLength: 2
+        latitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,7})?$
+          readOnly: true
+          nullable: true
+        longitude:
+          type: string
+          format: decimal
+          pattern: ^-?\d{0,3}(?:\.\d{0,7})?$
+          readOnly: true
+          nullable: true
+        geocoding_failed:
+          type: boolean
+          readOnly: true
+          description: True quando a geocodificacao falhou para o endereco atual.
+        search_radius_km:
+          type: integer
+          maximum: 2147483647
+          minimum: 0
+          description: Raio de busca em km (RF001 - padrao 5km)
+        status:
+          allOf:
+          - $ref: '#/components/schemas/UserStatusEnum'
+          description: |-
+            Status de disponibilidade (RF010)
+
+            * `available` - Disponivel
+            * `away` - Ausente
+            * `blocked` - Bloqueado
+        email_verified:
+          type: boolean
+          readOnly: true
+        phone_verified:
+          type: boolean
+          readOnly: true
+        average_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        created_at:
+          type: string
+          format: date-time
+          readOnly: true
+        updated_at:
+          type: string
+          format: date-time
+          readOnly: true
+      required:
+      - average_rating
+      - cpf
+      - created_at
+      - email_verified
+      - geocoding_failed
+      - id
+      - latitude
+      - longitude
+      - phone_verified
+      - updated_at
+      - username
+    UserPublic:
+      type: object
+      description: |-
+        Dados públicos de outro usuário: nunca sobrenome completo, endereço,
+        coordenadas, CPF, telefone ou e-mail. A reputação vem separada por papel
+        (como quem empresta e como quem pega emprestado).
+      properties:
+        id:
+          type: string
+          format: uuid
+          readOnly: true
+        first_name:
+          type: string
+          title: Primeiro nome
+          maxLength: 150
+        last_initial:
+          type: string
+          readOnly: true
+        avatar:
+          type: string
+          format: uri
+          nullable: true
+        city:
+          type: string
+          maxLength: 255
+        state:
+          type: string
+          maxLength: 2
+        date_joined:
+          type: string
+          format: date-time
+          readOnly: true
+        status:
+          allOf:
+          - $ref: '#/components/schemas/UserStatusEnum'
+          description: |-
+            Status de disponibilidade (RF010)
+
+            * `available` - Disponivel
+            * `away` - Ausente
+            * `blocked` - Bloqueado
+        lender_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        lender_review_count:
+          type: integer
+          readOnly: true
+        borrower_rating:
+          type: number
+          format: double
+          nullable: true
+          readOnly: true
+        borrower_review_count:
+          type: integer
+          readOnly: true
+      required:
+      - borrower_rating
+      - borrower_review_count
+      - date_joined
+      - id
+      - last_initial
+      - lender_rating
+      - lender_review_count
+    UserStatusEnum:
+      enum:
+      - available
+      - away
+      - blocked
+      type: string
+      description: |-
+        * `available` - Disponivel
+        * `away` - Ausente
+        * `blocked` - Bloqueado
+    VerifyEmail:
+      type: object
+      properties:
+        key:
+          type: string
+          writeOnly: true
+      required:
+      - key
+  securitySchemes:
+    jwtAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+tags:
+- name: Autenticação
+  description: Registro, login, logout e tokens JWT.
+- name: Usuários
+  description: Perfil e dados públicos de usuários.
+- name: Itens
+  description: Cadastro e gerenciamento de itens para empréstimo.
+- name: Empréstimos
+  description: Solicitação, aprovação e devolução de empréstimos.
+- name: Avaliações
+  description: Avaliações após a devolução de um empréstimo.
+- name: Notificações
+  description: Avisos do sistema para o usuário logado.
+- name: Denúncias
+  description: Denúncias de usuários, itens e empréstimos.
+- name: Chat
+  description: Conversas entre as partes de um empréstimo.

@@ -147,6 +147,49 @@ A rota `POST /api/auth/social/google/` existe, mas o login com Google ainda não
 está configurado (as credenciais OAuth não são lidas pelo `settings.py`).
 A lista completa de endpoints está na documentação em `/api/docs/`.
 
+## API
+
+A API REST está publicada e tem documentação interativa gerada a partir do
+schema OpenAPI (drf-spectacular):
+
+- **Base URL:** https://api-trocai.gabrie.dev
+- **Scalar:** https://api-trocai.gabrie.dev/api/docs/
+- **Swagger UI:** https://api-trocai.gabrie.dev/api/docs/swagger/
+- **Redoc:** https://api-trocai.gabrie.dev/api/redoc/
+- **Schema OpenAPI:** https://api-trocai.gabrie.dev/api/schema/
+
+### Principais endpoints
+
+Todos exigem autenticação (JWT no header `Authorization: Bearer <token>`).
+
+| App | Método | Endpoint | Descrição |
+| --- | --- | --- | --- |
+| Usuários | GET, PUT, PATCH | `/api/accounts/me/` | Consultar e atualizar o próprio perfil |
+| Usuários | GET | `/api/accounts/me/badges/` | Conquistas do usuário |
+| Usuários | GET | `/api/accounts/{id}/` | Perfil público de um usuário |
+| Itens | GET, POST | `/api/items/` | Listar (com filtros e distância) e cadastrar itens |
+| Itens | GET, PUT, PATCH, DELETE | `/api/items/{id}/` | Consultar, editar e excluir item |
+| Itens | GET | `/api/items/categories/` | Categorias e subcategorias |
+| Itens | POST | `/api/items/images/upload/` | Enviar foto do item |
+| Itens | GET | `/api/items/recommended/` | Itens recomendados |
+| Itens | GET | `/api/items/{id}/similar/` | Itens parecidos |
+| Empréstimos | GET, POST | `/api/loans/` | Listar e solicitar empréstimos |
+| Empréstimos | GET | `/api/loans/{id}/` | Consultar empréstimo |
+| Empréstimos | POST | `/api/loans/{id}/approve/` | Dono aceita o pedido |
+| Empréstimos | POST | `/api/loans/{id}/reject/` | Dono recusa o pedido |
+| Empréstimos | POST | `/api/loans/{id}/cancel/` | Cancelar o pedido |
+| Empréstimos | POST | `/api/loans/{id}/pickup/` | Registrar a retirada |
+| Empréstimos | POST | `/api/loans/{id}/return/` | Registrar a devolução |
+| Empréstimos | POST | `/api/loans/{id}/dispute/` | Abrir disputa |
+| Avaliações | GET, POST | `/api/reviews/` | Listar e registrar avaliações |
+| Notificações | GET | `/api/notifications/` | Listar notificações |
+| Notificações | POST | `/api/notifications/{id}/read/` | Marcar uma como lida |
+| Notificações | POST | `/api/notifications/read-all/` | Marcar todas como lidas |
+| Denúncias | GET, POST | `/api/reports/` | Listar as próprias e registrar denúncias |
+| Chat | GET, POST | `/api/chat/` | Listar e abrir conversas |
+| Chat | GET | `/api/chat/{id}/` | Consultar conversa |
+| Chat | GET, POST | `/api/chat/{id}/messages/` | Listar e enviar mensagens |
+
 ## Apps do backend
 
 | App             | Responsabilidade                |

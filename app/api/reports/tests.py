@@ -1,5 +1,7 @@
 from django.contrib.auth import get_user_model
 from django.test import TestCase
+from rest_framework import status
+from rest_framework.test import APITestCase
 
 from chat.models import Conversation, Message
 from items.models import Item
@@ -60,3 +62,81 @@ class ReportAdminTests(TestCase):
         response = self.client.post(f'/admin/chat/message/{message.pk}/delete/', {'post': 'yes'})
         self.assertEqual(response.status_code, 403)
         self.assertTrue(Message.objects.filter(pk=message.pk).exists())
+
+
+class ReportAPITests(APITestCase):
+    def setUp(self):
+        self.user1 = User.objects.create_user(
+            username="usuario1", email="usuario1@test.com", password="senha123", cpf="111.111.111-11"
+        )
+        self.user2 = User.objects.create_user(
+            username="usuario2", email="usuario2@test.com", password="senha123", cpf="222.222.222-22"
+        )
+        self.list_url = "/api/reports/"
+
+    def _report(self, reporter, target):
+        return Report.objects.create(
+            reporter=reporter,
+            target_type="usuario",
+            target_user=target,
+            reason="Comportamento inadequado",
+            description="Descrição da denúncia.",
+        )
+
+    def test_list_reports_authenticated_returns_200(self):
+        self._report(self.user1, self.user2)
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+
+    def test_list_reports_only_own_returns_200(self):
+        self._report(self.user1, self.user2)
+        self._report(self.user2, self.user1)
+        self.client.force_authenticate(user=self.user1)
+        response = self.client.get(self.list_url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.data["results"]), 1)
+
+    def test_create_report_authenticated_returns_201(self):
+        self.client.force_authenticate(user=self.user1)
+        data = {
+            "target_type": "usuario",
+            "target_user": str(self.user2.id),
+            "reason": "Comportamento inadequado",
+            "description": "Descrição detalhada da denúncia.",
+        }
+        response = self.client.post(self.list_url, data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(Report.objects.get().reporter, self.user1)
+
+    def test_create_report_unauthenticated_returns_401(self):
+        data = {
+            "target_type": "usuario",
+            "target_user": str(self.user2.id),
+            "reason": "Comportamento inadequado",
+            "description": "Descrição da denúncia.",
+        }
+        response = self.client.post(self.list_url, data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_401_UNAUTHORIZED)
+
+    def test_create_report_without_target_returns_400(self):
+        self.client.force_authenticate(user=self.user1)
+        data = {
+            "target_type": "usuario",
+            "reason": "Comportamento inadequado",
+            "description": "Descrição da denúncia.",
+        }
+        response = self.client.post(self.list_url, data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
+
+    def test_create_report_mismatched_target_type_returns_400(self):
+        self.client.force_authenticate(user=self.user1)
+        data = {
+            "target_type": "item",
+            "target_user": str(self.user2.id),
+            "reason": "Comportamento inadequado",
+            "description": "Descrição da denúncia.",
+        }
+        response = self.client.post(self.list_url, data, format="json")
+        self.assertEqual(response.status_code, status.HTTP_400_BAD_REQUEST)
