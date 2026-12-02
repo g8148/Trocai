@@ -165,7 +165,7 @@ Todos exigem autenticação (JWT no header `Authorization: Bearer <token>`).
 | App | Método | Endpoint | Descrição |
 | --- | --- | --- | --- |
 | Usuários | GET, PUT, PATCH | `/api/accounts/me/` | Consultar e atualizar o próprio perfil |
-| Usuários | GET | `/api/accounts/me/badges/` | Conquistas do usuário |
+| Usuários | GET | `/api/accounts/me/badges/` | Contadores de avisos não lidos e de trocas que pedem ação |
 | Usuários | GET | `/api/accounts/{id}/` | Perfil público de um usuário |
 | Itens | GET, POST | `/api/items/` | Listar (com filtros e distância) e cadastrar itens |
 | Itens | GET, PUT, PATCH, DELETE | `/api/items/{id}/` | Consultar, editar e excluir item |
